@@ -4,12 +4,21 @@ using Nursari.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ===========================
+// Paksa aplikasi listen di semua IP pada port 3036
+// ===========================
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.ListenAnyIP(3036);
+});
+
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 
 // Configure EF Core DbContext with SQL Server
 builder.Services.AddDbContext<NurseryContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Configure Cookie Authentication
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -30,7 +39,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// Jika hanya menggunakan HTTP, komentar baris ini
+// app.UseHttpsRedirection();
+
 app.UseRouting();
 
 app.UseAuthentication();

@@ -1,0 +1,505 @@
+@model List<Nursari.Models.BibitRequestRow>
+@{
+    ViewData["Title"] = "Permintaan Bibit & Material";
+    var spesiesList = ViewBag.SpesiesList as List<Nursari.Models.MasterItemDto> ?? new();
+    var materialList = ViewBag.MaterialList as List<Nursari.Models.MasterItemDto> ?? new();
+
+    var totalReq = Model.Count;
+    var pendingCount = Model.Count(x => x.StatusApproval is "PENDING_SPV" or "MENUNGGU_PENYIAPAN");
+    var approvedCount = Model.Count(x => x.StatusApproval is "COMPLETED" or "SIAP_DIAMBIL" or "APPROVED");
+    var rejectedCount = Model.Count(x => x.StatusApproval is "REJECTED" or "CANCELLED");
+}
+
+<div class="container-fluid px-0">
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="sb-card sb-border-left-success mb-3" style="background:#ECFDF5;border-color:#A7F3D0;">
+            <div class="sb-card-body py-2 px-3" style="color:#065F46;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-circle-check me-1"></i> @TempData["Success"]
+            </div>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="sb-card sb-border-left-danger mb-3" style="background:#FEF2F2;border-color:#FECACA;">
+            <div class="sb-card-body py-2 px-3" style="color:#991B1B;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> @TempData["Error"]
+            </div>
+        </div>
+    }
+
+    <!-- SB ADMIN 2 PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <h1 class="h3 mb-1 fw-bold" style="font-size:22px;color:var(--text-main);">Permintaan Bibit &amp; Material</h1>
+            <p class="mb-0" style="font-size:13px;color:var(--text-light);">
+                Sinkron dengan fitur <b>Permintaan Bibit &amp; Material</b> di Mobile (Alur: Pemohon &rarr; SPV Environmental &rarr; Pelaksana Lapangan).
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" onclick="exportReqCsv()" class="btn btn-outline">
+                <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+            <button type="button" onclick="openReqModal()" class="btn btn-primary">
+                <i class="fa-solid fa-plus"></i> Ajukan Permintaan Baru
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 SB ADMIN 2 KPI CARDS -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Total Permintaan</div>
+                        <div class="fw-bold" style="font-size:22px;">@totalReq <span style="font-size:12px;color:var(--text-light);">Req</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Web + Mobile Sync</div>
+                    </div>
+                    <i class="fa-solid fa-clipboard-list fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Menunggu SPV / Penyiapan</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--warning-yellow);">@pendingCount <span style="font-size:12px;color:var(--text-light);">Antrean</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Notifikasi terkirim ke SPV</div>
+                    </div>
+                    <i class="fa-solid fa-bell fa-2x" style="color:rgba(245,158,11,0.25);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Disetujui / Siap Diambil</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--primary-green);">@approvedCount <span style="font-size:12px;color:var(--text-light);">Req</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Siap serah terima</div>
+                    </div>
+                    <i class="fa-solid fa-circle-check fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-danger h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--critical-red);">Ditolak / Dibatalkan</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--critical-red);">@rejectedCount <span style="font-size:12px;color:var(--text-light);">Req</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Tidak diproses</div>
+                    </div>
+                    <i class="fa-solid fa-ban fa-2x" style="color:rgba(239,68,68,0.2);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DATATABLE DAFTAR PERMINTAAN -->
+    <div class="sb-card">
+        <div class="sb-card-header">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h6 class="sb-card-title">Daftar Pengajuan Permintaan Bibit &amp; Material</h6>
+                <div class="pill-toggle" style="margin-left:6px;">
+                    <button type="button" class="pill-toggle-btn active" onclick="filterReqStatus('all', this)">Semua</button>
+                    <button type="button" class="pill-toggle-btn" onclick="filterReqStatus('pending', this)">Pending SPV</button>
+                    <button type="button" class="pill-toggle-btn" onclick="filterReqStatus('approved', this)">Disetujui</button>
+                </div>
+            </div>
+            <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);">
+                Tampil: <b id="req-visible-count">@totalReq</b> Request
+            </span>
+        </div>
+
+        <div class="sb-card-body">
+            <div class="row g-2 align-items-end mb-3 pb-3" style="border-bottom:1px solid var(--border-color);">
+                <div class="col-md-5">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Cari No. Request / Pemohon / Lokasi / SPV</label>
+                    <input type="text" id="req-search" placeholder="Ketik kata kunci..." oninput="applyReqFilter()" style="width:100%;padding:7px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;" />
+                </div>
+                <div class="col-md-2">
+                    <button type="button" onclick="resetReqFilter()" class="btn btn-outline w-100" style="padding:7px 10px;font-size:12.5px;">
+                        <i class="fa-solid fa-rotate-left"></i> Reset
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-wrapper" style="overflow-x:auto;">
+                <table class="custom-table data-table" id="req-datatable">
+                    <thead>
+                        <tr>
+                            <th>No. Request</th>
+                            <th>Tgl Pengajuan</th>
+                            <th>Pemohon</th>
+                            <th>Program &amp; Lokasi</th>
+                            <th>Rincian Item</th>
+                            <th>SPV Tujuan</th>
+                            <th>Status</th>
+                            <th style="text-align:center;">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="req-tbody">
+                        @if (!Model.Any())
+                        {
+                            <tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted);">Belum ada pengajuan permintaan bibit/material dari Mobile maupun Web.</td></tr>
+                        }
+                        @foreach (var r in Model)
+                        {
+                            var color = r.StatusApproval is "COMPLETED" or "SIAP_DIAMBIL" or "APPROVED" ? "#059669"
+                                : (r.StatusApproval is "REJECTED" or "CANCELLED" ? "#DC2626" : "#D97706");
+                            var stGroup = r.StatusApproval is "PENDING_SPV" or "MENUNGGU_PENYIAPAN" ? "pending"
+                                : (r.StatusApproval is "COMPLETED" or "SIAP_DIAMBIL" or "APPROVED" ? "approved" : "other");
+
+                            <tr data-stgroup="@stGroup">
+                                <td style="font-family:monospace;font-weight:700;">@r.RequestNo</td>
+                                <td>@r.TanggalPengajuan.ToString("dd MMM yyyy HH:mm")</td>
+                                <td>
+                                    <b>@r.NamaPemohon</b><br />
+                                    <span style="font-size:11px;color:var(--text-light);">@r.PerusahaanInstansi</span>
+                                </td>
+                                <td>
+                                    <b>@r.KategoriProgram</b><br />
+                                    <span style="font-size:12px;">@r.RencanaLokasi</span>
+                                    @if (!string.IsNullOrWhiteSpace(r.TitikKoordinat) && r.TitikKoordinat != "-")
+                                    {
+                                        <div style="font-size:11px;color:var(--text-light);">GPS: @r.TitikKoordinat</div>
+                                    }
+                                </td>
+                                <td style="font-size:12px;">
+                                    @foreach (var d in r.Details)
+                                    {
+                                        <div>&bull; @d.NamaItem: <b>@d.JumlahDiminta.ToString("N0") @d.Satuan</b></div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(r.SpvNama) && r.SpvNama != "-")
+                                    {
+                                        <span style="font-size:12px;font-weight:600;"><i class="fa-solid fa-user-check" style="color:var(--primary-green);"></i> @r.SpvNama</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--text-muted);">-</span>
+                                    }
+                                </td>
+                                <td><span class="badge-pill" style="background:@color;">@r.StatusApproval</span></td>
+                                <td style="text-align:center;">
+                                    @if (r.StatusApproval is "PENDING_SPV" or "MENUNGGU_PENYIAPAN")
+                                    {
+                                        <form asp-action="ProcessApproval" method="post" style="display:inline;">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="modul" value="PERMINTAAN_BIBIT" />
+                                            <input type="hidden" name="id" value="@r.ReqId" />
+                                            <input type="hidden" name="actionType" value="APPROVE" />
+                                            <button type="submit" class="btn btn-primary" style="padding:4px 10px;font-size:11px;">Setujui</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL FORM PERMINTAAN BIBIT & MATERIAL (SYNC MOBILE) -->
+<div id="modal-bibit-req" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
+    <div class="sb-card" style="width:100%;max-width:780px;max-height:92vh;overflow-y:auto;">
+        <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
+            <h6 style="margin:0;font-size:15px;font-weight:800;color:#fff;">
+                <i class="fa-solid fa-mobile-screen-button me-1"></i> Form Permintaan Bibit &amp; Material (Sync Mobile)
+            </h6>
+            <button type="button" onclick="closeReqModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
+        </div>
+
+        <form asp-action="CreateBibitRequest" method="post" class="monstera-form">
+            @Html.AntiForgeryToken()
+            <div class="sb-card-body">
+
+                <!-- SECTION A: IDENTITAS PEMOHON -->
+                <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="section-badge">A</span>
+                        <span class="fw-bold" style="font-size:14px;">Identitas Pemohon &amp; Kontak</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label>Nama Pemohon *</label>
+                            <input type="text" name="namaPemohon" value="@User.Identity?.Name" required />
+                        </div>
+                        <div class="col-md-6" style="position:relative;">
+                            <label>Perusahaan / Instansi *</label>
+                            <input type="text" id="req-perusahaan" name="perusahaanInstansi" autocomplete="off" value="PT INDEXIM COALINDO" oninput="searchReqCompany(this.value)" onfocus="searchReqCompany(this.value)" required />
+                            <div id="req-perusahaan-dd" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:170px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label>No. HP / WhatsApp</label>
+                            <input type="text" name="noHp" placeholder="0812-xxxx-xxxx" />
+                        </div>
+                        <div class="col-md-6">
+                            <label>Email</label>
+                            <input type="text" name="email" placeholder="nama@indexim.co.id" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION B: PROGRAM & LOKASI PENANAMAN -->
+                <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="section-badge" style="background:var(--info-blue);">B</span>
+                        <span class="fw-bold" style="font-size:14px;">Tujuan Program &amp; Lokasi Penanaman</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label>Kategori Program *</label>
+                            <select name="kategoriProgram">
+                                <option>Penghijauan Area Kantor / Camp</option>
+                                <option>Program CSR / Eksternal</option>
+                                <option>Reklamasi Non-Rutin / Tambahan</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label>Rencana Lokasi Penanaman *</label>
+                            <input type="text" name="rencanaLokasi" placeholder="Contoh: Sabuk Hijau Camp Km 14" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label>Estimasi Luas Area (Ha)</label>
+                            <input type="number" step="0.01" name="estimasiLuasHa" placeholder="0.50" />
+                        </div>
+                        <div class="col-md-6">
+                            <label>Titik Koordinat GPS</label>
+                            <input type="text" name="titikKoordinat" placeholder="-2.1482, 117.4819" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION C: RINCIAN PERMINTAAN BIBIT & MATERIAL (DINAMIS) -->
+                <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="section-badge">C</span>
+                            <span class="fw-bold" style="font-size:14px;">Rincian Permintaan Bibit &amp; Material</span>
+                        </div>
+                        <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);font-size:10.5px;">Validasi Kuota Surplus 120%</span>
+                    </div>
+
+                    <div id="req-items-container" class="d-flex flex-column gap-2">
+                        <div class="row g-2 align-items-end req-item-row">
+                            <div class="col-md-3">
+                                <label>Jenis Aset</label>
+                                <select name="itemTypes" onchange="toggleItemRowOptions(this)">
+                                    <option value="Bibit" selected>Bibit</option>
+                                    <option value="Material">Material / Pupuk</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label>Nama Spesies / Material *</label>
+                                <select name="itemIds" class="req-item-select" required>
+                                    <option value="">-- Pilih Spesies Bibit --</option>
+                                    @foreach (var s in spesiesList)
+                                    {
+                                        <option value="@s.Id">@s.Name (@s.Extra)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label>Jumlah *</label>
+                                <input type="number" name="itemQtys" min="1" step="1" placeholder="Btg / Kg" required />
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="addReqItemRow()" class="btn btn-outline mt-2" style="padding:5px 12px;font-size:12px;color:var(--primary-green);border-color:var(--primary-green);">
+                        <i class="fa-solid fa-circle-plus"></i> Tambah Baris Item
+                    </button>
+                </div>
+
+                <!-- SECTION D: JADWAL & ATASAN / PENYETUJU (SPV) -->
+                <div class="p-3" style="border:1px solid rgba(245,158,11,0.35);border-radius:12px;background:rgba(245,158,11,0.05);position:relative;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="section-badge" style="background:#D97706;">D</span>
+                            <span class="fw-bold" style="font-size:14px;">Jadwal Pengambilan &amp; Atasan / Penyetuju (SPV)</span>
+                        </div>
+                        <span style="font-size:11px;color:#B45309;font-weight:600;">
+                            <i class="fa-solid fa-bell"></i> Notifikasi Mobile SPV (PT INDEXIM COALINDO &bull; ENVIRONMENTAL)
+                        </span>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-4">
+                            <label>Tgl Rencana Ambil (H+3)</label>
+                            <input type="date" name="tanggalRencanaAmbil" value="@DateTime.Today.AddDays(3).ToString("yyyy-MM-dd")" />
+                        </div>
+                        <div class="col-md-8">
+                            <label>Kebutuhan Angkut / Catatan</label>
+                            <input type="text" name="catatan" placeholder="Contoh: Pickup 1 unit pukul 09.00 WITA" />
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="req-spv-nik" name="spvNik" />
+                    <input type="hidden" id="req-spv-nama" name="spvNama" />
+                    <label>Pilih Atasan / Penyetuju untuk Notifikasi &amp; Approval *</label>
+                    <input type="text" id="req-spv-input" autocomplete="off" placeholder="Ketik nama atau NIK SPV Environmental..." oninput="searchReqSpv(this.value)" onfocus="searchReqSpv(this.value)" required />
+                    <div id="req-spv-dd" style="display:none;position:absolute;left:16px;right:16px;z-index:25;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:170px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                    <div id="req-spv-info" style="display:none;margin-top:6px;font-size:11.5px;color:var(--primary-green);font-weight:700;"></div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4 pt-3" style="border-top:1px solid var(--border-color);">
+                    <button type="button" onclick="closeReqModal()" class="btn btn-outline">Batal</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa-solid fa-paper-plane"></i> Ajukan Permintaan ke SPV
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const bibitOptionsHtml = `<option value="">-- Pilih Spesies Bibit --</option>@foreach (var s in spesiesList) { <option value="@s.Id">@s.Name (@s.Extra)</option> }`;
+        const materialOptionsHtml = `<option value="">-- Pilih Material / Pupuk --</option>@foreach (var m in materialList) { <option value="@m.Id">@m.Name (@m.Extra)</option> }`;
+
+        function openReqModal() { document.getElementById('modal-bibit-req').style.display = 'flex'; }
+        function closeReqModal() { document.getElementById('modal-bibit-req').style.display = 'none'; }
+
+        function toggleItemRowOptions(typeSel) {
+            const row = typeSel.closest('.req-item-row');
+            const itemSel = row.querySelector('.req-item-select');
+            itemSel.innerHTML = typeSel.value === 'Bibit' ? bibitOptionsHtml : materialOptionsHtml;
+        }
+
+        function addReqItemRow() {
+            const wrap = document.getElementById('req-items-container');
+            const row = document.createElement('div');
+            row.className = 'row g-2 align-items-end req-item-row';
+            row.innerHTML = `
+                <div class="col-md-3">
+                    <label>Jenis Aset</label>
+                    <select name="itemTypes" onchange="toggleItemRowOptions(this)">
+                        <option value="Bibit" selected>Bibit</option>
+                        <option value="Material">Material / Pupuk</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label>Nama Spesies / Material *</label>
+                    <select name="itemIds" class="req-item-select" required>${bibitOptionsHtml}</select>
+                </div>
+                <div class="col-md-3 d-flex gap-1">
+                    <div style="flex:1;"><label>Jumlah *</label><input type="number" name="itemQtys" min="1" step="1" placeholder="Btg / Kg" required /></div>
+                    <button type="button" onclick="this.closest('.req-item-row').remove()" class="btn btn-outline" style="padding:7px 9px;color:#DC2626;">&times;</button>
+                </div>
+            `;
+            wrap.appendChild(row);
+        }
+
+        let reqCompTimer = null;
+        function searchReqCompany(q) {
+            clearTimeout(reqCompTimer);
+            reqCompTimer = setTimeout(() => {
+                fetch(`/Monstera/SearchPerusahaan?q=${encodeURIComponent(q || '')}`)
+                    .then(r => r.json())
+                    .then(list => {
+                        const dd = document.getElementById('req-perusahaan-dd');
+                        dd.innerHTML = '';
+                        if (!list.length) { dd.style.display = 'none'; return; }
+                        list.forEach(c => {
+                            const div = document.createElement('div');
+                            div.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:12.5px;border-bottom:1px solid var(--border-color);';
+                            div.textContent = c;
+                            div.onclick = () => { document.getElementById('req-perusahaan').value = c; dd.style.display = 'none'; };
+                            dd.appendChild(div);
+                        });
+                        dd.style.display = 'block';
+                    });
+            }, 180);
+        }
+
+        let reqSpvTimer = null;
+        function searchReqSpv(q) {
+            clearTimeout(reqSpvTimer);
+            reqSpvTimer = setTimeout(() => {
+                fetch(`/Monstera/SearchKaryawan?q=${encodeURIComponent(q || '')}&onlySpvEnv=true`)
+                    .then(r => r.json())
+                    .then(list => {
+                        const dd = document.getElementById('req-spv-dd');
+                        dd.innerHTML = '';
+                        if (!list.length) { dd.style.display = 'none'; return; }
+                        list.forEach(emp => {
+                            const div = document.createElement('div');
+                            div.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border-color);';
+                            div.innerHTML = `<b>${emp.nama}</b> <span style="color:var(--text-light);">(${emp.nik})</span><br/><small style="color:var(--text-light);">${emp.jabatan} &bull; ${emp.perusahaan}</small>`;
+                            div.onclick = () => {
+                                document.getElementById('req-spv-nik').value = emp.nik;
+                                document.getElementById('req-spv-nama').value = emp.nama;
+                                document.getElementById('req-spv-input').value = `${emp.nama} (${emp.nik})`;
+                                const info = document.getElementById('req-spv-info');
+                                info.textContent = `✓ Notifikasi Mobile akan dikirim ke SPV: ${emp.nama} (NIK: ${emp.nik})`;
+                                info.style.display = 'block';
+                                dd.style.display = 'none';
+                            };
+                            dd.appendChild(div);
+                        });
+                        dd.style.display = 'block';
+                    });
+            }, 200);
+        }
+
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('#req-perusahaan') && !e.target.closest('#req-perusahaan-dd')) document.getElementById('req-perusahaan-dd').style.display = 'none';
+            if (!e.target.closest('#req-spv-input') && !e.target.closest('#req-spv-dd')) document.getElementById('req-spv-dd').style.display = 'none';
+        });
+
+        let activeReqGroup = 'all';
+        function filterReqStatus(grp, btn) {
+            activeReqGroup = grp;
+            btn.parentElement.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            applyReqFilter();
+        }
+
+        function applyReqFilter() {
+            const q = (document.getElementById('req-search').value || '').toLowerCase();
+            let count = 0;
+            document.querySelectorAll('#req-tbody tr[data-stgroup]').forEach(tr => {
+                const okQ = !q || tr.innerText.toLowerCase().includes(q);
+                const okG = activeReqGroup === 'all' || tr.dataset.stgroup === activeReqGroup;
+                const ok = okQ && okG;
+                tr.dataset.sbFilterHidden = ok ? '0' : '1';
+                if (ok) count++;
+            });
+            document.getElementById('req-visible-count').textContent = count;
+            window.refreshSbPagination('#req-datatable', true);
+        }
+
+        function resetReqFilter() {
+            document.getElementById('req-search').value = '';
+            activeReqGroup = 'all';
+            document.querySelectorAll('.pill-toggle-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+            applyReqFilter();
+        }
+
+        function exportReqCsv() {
+            const rows = Array.from(document.querySelectorAll('#req-tbody tr[data-stgroup]')).filter(r => r.dataset.sbFilterHidden !== '1');
+            let csv = 'No Request,Tgl Pengajuan,Pemohon,Program/Lokasi,Rincian Item,SPV,Status\n';
+            rows.forEach(r => {
+                const cols = Array.from(r.children).slice(0, 7).map(td => `"${td.innerText.replace(/"/g, '""').replace(/\n/g, ' ').trim()}"`);
+                csv += cols.join(',') + '\n';
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Permintaan_Bibit_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+}

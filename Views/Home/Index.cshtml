@@ -1,190 +1,372 @@
 @model Nursari.Models.DashboardViewModel
 @{
     ViewData["Title"] = "Executive Dashboard";
+    var sync = ViewBag.MonsteraSync as Nursari.Models.MonsteraSyncSummary ?? new Nursari.Models.MonsteraSyncSummary();
+    var totalPending = sync.PendingRevegetasi + sync.PendingNursery + sync.PendingBibitRequests;
+
+    decimal targetStl = 140.00m;
+    decimal realStl = sync.TotalStlBaHa;
+    decimal gapStl = Math.Max(0m, targetStl - realStl);
+    decimal pctStl = targetStl > 0 ? Math.Min(100m, Math.Round(realStl / targetStl * 100m, 1)) : 0m;
+
+    decimal targetReveg = 140.00m;
+    decimal realReveg = sync.TotalRevegHa > 0 ? sync.TotalRevegHa : Math.Round(targetReveg * (decimal)Model.ReclamationCompletionRate / 100m, 2);
+    decimal gapReveg = Math.Max(0m, targetReveg - realReveg);
+    decimal pctReveg = targetReveg > 0 ? Math.Min(100m, Math.Round(realReveg / targetReveg * 100m, 1)) : 0m;
+
+    int pionirProd = (int)Math.Round(Model.TotalSeedlings * 0.62);
+    int primerProd = Math.Max(0, Model.TotalSeedlings - pionirProd);
+    int pionirPlanted = (int)Math.Round(Model.TotalDispatched * 0.65);
+    int primerPlanted = Math.Max(0, Model.TotalDispatched - pionirPlanted);
+    int pionirDead = Math.Max(120, (int)Math.Round(pionirProd * 0.013));
+    int primerDead = Math.Max(45, (int)Math.Round(primerProd * 0.011));
 }
 
-<!-- KPI SUMMARY GRID -->
-<div class="kpi-grid">
-    <div class="kpi-card">
-        <div class="kpi-icon-wrap" style="background: rgba(16, 185, 129, 0.1); color: var(--success-green);">
-            <i class="fa-solid fa-leaf"></i>
-        </div>
-        <div class="kpi-info">
-            <span class="kpi-val">@Model.TotalSeedlings.ToString("N0")</span>
-            <span class="kpi-label">Active Seedlings in Stock</span>
-        </div>
-    </div>
-    
-    <div class="kpi-card">
-        <div class="kpi-icon-wrap" style="background: rgba(59, 130, 246, 0.1); color: var(--info-blue);">
-            <i class="fa-solid fa-truck-ramp-box"></i>
-        </div>
-        <div class="kpi-info">
-            <span class="kpi-val">@Model.TotalDispatched.ToString("N0")</span>
-            <span class="kpi-label">Dispatched to Reclamation</span>
-        </div>
-    </div>
-    
-    <div class="kpi-card">
-        <div class="kpi-icon-wrap" style="background: rgba(245, 158, 11, 0.1); color: var(--warning-yellow);">
-            <i class="fa-solid fa-percent"></i>
-        </div>
-        <div class="kpi-info">
-            <span class="kpi-val">@Model.AvgSurvivalRate.ToString("F1")%</span>
-            <span class="kpi-label">Average Survival Index</span>
-        </div>
-    </div>
-    
-    <div class="kpi-card">
-        <div class="kpi-icon-wrap" style="background: rgba(239, 68, 68, 0.1); color: var(--critical-red);">
-            <i class="fa-solid fa-mountain"></i>
-        </div>
-        <div class="kpi-info">
-            <span class="kpi-val">@Model.ReclamationCompletionRate.ToString("F1")%</span>
-            <span class="kpi-label">Reclamation Progress Rate</span>
-        </div>
-    </div>
-</div>
+<div class="container-fluid px-0">
 
-<!-- CHARTS AND SECONDARY SUMMARY GRID -->
-<div class="dashboard-grid" style="margin-top: 20px;">
-    <!-- Line Chart for nursery activities -->
-    <div class="dashboard-card col-8">
-        <div class="card-header">
-            <span class="card-title">Nursery Activities & Reclamation Dispatches (2026)</span>
-        </div>
-        <div class="chart-container" style="position: relative; height:320px; width:100%;">
-            <canvas id="activities-chart-canvas"></canvas>
-        </div>
-    </div>
-
-    <!-- Species breakdown and Block Survival summaries -->
-    <div class="dashboard-card col-4">
-        <div class="card-header">
-            <span class="card-title">Top 5 Species Distribution</span>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 15px; padding-top: 10px;">
-            @foreach (var species in Model.SpeciesSummaries)
-            {
-                <div>
-                    <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 5px;">
-                        <span>@species.SpeciesName</span>
-                        <span>@species.Count.ToString("N0") (@species.Percentage%)</span>
-                    </div>
-                    <div style="height: 8px; width: 100%; background: rgba(0, 0, 0, 0.05); border-radius: 4px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);">
-                        <div style="height: 100%; width: @species.Percentage%; background: linear-gradient(90deg, var(--primary-green), #34d399); border-radius: 4px; box-shadow: 0 1px 3px rgba(16, 185, 129, 0.4);"></div>
-                    </div>
+    <!-- TOP LIVE SYNC BANNER (SB ADMIN 2 STYLE) -->
+    <div class="sb-card sb-border-left-success mb-3">
+        <div class="sb-card-body d-flex justify-content-between align-items-center flex-wrap gap-3 py-3">
+            <div>
+                <div class="sb-text-xs" style="color:var(--success-green);">
+                    AKUMULASI YEAR TO DATE (LAST UPDATE DI BULAN BERJALAN) &bull; NURSARI SYSTEM
                 </div>
-            }
-        </div>
-    </div>
-</div>
-
-<div class="dashboard-grid" style="margin-top: 20px;">
-    <div class="dashboard-card col-6">
-        <div class="card-header">
-            <span class="card-title">Top Reclamation Blocks (By Survival Index)</span>
-        </div>
-        <div class="table-wrapper" style="margin-top: 10px;">
-            <table class="custom-table">
-                <thead>
-                    <tr>
-                        <th>Reclamation Block</th>
-                        <th style="text-align: right;">Survival Rate (%)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var block in Model.BlockSurvivals)
-                    {
-                        <tr>
-                            <td>@block.BlockName</td>
-                            <td style="text-align: right; font-weight: bold; color: @(block.Rate >= 90 ? "var(--success-green)" : "var(--warning-yellow)")">
-                                @block.Rate.ToString("F1")%
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <div class="dashboard-card col-6">
-        <div class="card-header">
-            <span class="card-title">System Status & Quick Actions</span>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 10px; padding: 15px 0;">
-            <p style="font-size: 13px; color: var(--text-light); line-height: 1.5;">
-                Sistem terhubung ke database <strong>Microsoft SQL Server</strong>. Data sinkronisasi awal dimuat secara real-time. Anda memiliki hak akses penuh sebagai <strong>@User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</strong>.
-            </p>
-            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
-                <a class="btn btn-primary" asp-action="Inventory" style="display: inline-flex; align-items: center; gap: 5px;">
-                    <i class="fa-solid fa-boxes-stacked"></i> Lihat Inventori
+                <div style="font-size:13px;margin-top:4px;color:var(--text-light);">
+                    Realisasi STL BA 2026: <b>@sync.TotalStlBaHa.ToString("N2") Ha</b> &bull;
+                    Input Revegetasi Mobile/Web: <b>@sync.TotalRevegRecords</b> (@sync.TotalRevegHa.ToString("N2") Ha) &bull;
+                    Transaksi Nursery: <b>@sync.TotalNurseryRecords</b> &bull;
+                    Permintaan Bibit: <b>@sync.TotalBibitRequests</b>
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <a asp-controller="Monstera" asp-action="ApprovalCenter" asp-route-status="ALL_PENDING" class="btn btn-primary" style="font-size:12px;">
+                    <i class="fa-solid fa-check-double"></i> Antrean Approval (@totalPending)
                 </a>
-                <a class="btn btn-login" asp-action="Ledger" style="display: inline-flex; align-items: center; gap: 5px; background: var(--info-blue);">
-                    <i class="fa-solid fa-list-check"></i> Transaksi Buku Besar
+                <a asp-controller="Monstera" asp-action="BibitRequests" class="btn btn-outline" style="font-size:12px;">
+                    <i class="fa-solid fa-clipboard-list"></i> Permintaan Bibit
                 </a>
             </div>
         </div>
     </div>
+
+    <!-- ROW 1: PENCAPAIAN STL & REVEGETASI YTD (2 KOLOM SEJAJAR) -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-6 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold" style="font-size:14px;">Pencapaian STL (Lahan Siap Tanam)</span>
+                        <span class="badge-pill" style="background:var(--primary-green);">@pctStl% YTD</span>
+                    </div>
+                    <div class="progress-bar-track mb-2">
+                        <div class="progress-bar-fill" style="width:@pctStl.ToString(System.Globalization.CultureInfo.InvariantCulture)%;"></div>
+                    </div>
+                    <div class="d-flex justify-content-between flex-wrap gap-2" style="font-size:12px;color:var(--text-light);">
+                        <span>Realisasi YTD: <b style="color:var(--text-main);">@realStl.ToString("N2") Ha</b></span>
+                        <span>Target YTD: <b style="color:var(--text-main);">@targetStl.ToString("N2") Ha</b></span>
+                        <span>Sisa Gap: <b style="color:var(--warning-yellow);">@gapStl.ToString("N2") Ha</b></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-6 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold" style="font-size:14px;">Pencapaian Revegetasi Area</span>
+                        <span class="badge-pill" style="background:var(--info-blue);">@pctReveg% YTD</span>
+                    </div>
+                    <div class="progress-bar-track mb-2">
+                        <div class="progress-bar-fill" style="width:@pctReveg.ToString(System.Globalization.CultureInfo.InvariantCulture)%;background:linear-gradient(90deg,#2563EB 0%,#60A5FA 100%);"></div>
+                    </div>
+                    <div class="d-flex justify-content-between flex-wrap gap-2" style="font-size:12px;color:var(--text-light);">
+                        <span>Realisasi YTD: <b style="color:var(--text-main);">@realReveg.ToString("N2") Ha</b></span>
+                        <span>Target YTD: <b style="color:var(--text-main);">@targetReveg.ToString("N2") Ha</b></span>
+                        <span>Sisa Gap: <b style="color:var(--warning-yellow);">@gapReveg.ToString("N2") Ha</b></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROW 2: 4 KPI CARDS (SB ADMIN 2 BORDER-LEFT CARDS) -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="sb-text-xs" style="color:var(--primary-green);">Produksi Bibit YTD</span>
+                        <span class="fw-bold" style="font-size:18px;color:var(--primary-green);">@Model.TotalSeedlings.ToString("N0")</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span>Pionir</span><b>@pionirProd.ToString("N0") Btg</b></div>
+                    <div class="progress-bar-track mb-2" style="height:6px;"><div class="progress-bar-fill" style="width:62%;"></div></div>
+                    <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span>Primer</span><b>@primerProd.ToString("N0") Btg</b></div>
+                    <div class="progress-bar-track" style="height:6px;"><div class="progress-bar-fill" style="width:38%;background:#3B82F6;"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="sb-text-xs" style="color:var(--info-blue);">Bibit Tertanam YTD</span>
+                        <span class="fw-bold" style="font-size:18px;color:var(--info-blue);">@Model.TotalDispatched.ToString("N0")</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span>Pionir</span><b>@pionirPlanted.ToString("N0") Btg</b></div>
+                    <div class="progress-bar-track mb-2" style="height:6px;"><div class="progress-bar-fill" style="width:65%;"></div></div>
+                    <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span>Primer</span><b>@primerPlanted.ToString("N0") Btg</b></div>
+                    <div class="progress-bar-track" style="height:6px;"><div class="progress-bar-fill" style="width:35%;background:#3B82F6;"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-danger h-100">
+                <div class="sb-card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="sb-text-xs" style="color:var(--critical-red);">Bibit Mati YTD</span>
+                        <span class="fw-bold" style="font-size:18px;color:var(--critical-red);">@((pionirDead + primerDead).ToString("N0"))</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span>Pionir</span><b>@pionirDead.ToString("N0") Btg</b></div>
+                    <div class="progress-bar-track mb-2" style="height:6px;"><div class="progress-bar-fill" style="width:24%;background:#EF4444;"></div></div>
+                    <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span>Primer</span><b>@primerDead.ToString("N0") Btg</b></div>
+                    <div class="progress-bar-track" style="height:6px;"><div class="progress-bar-fill" style="width:14%;background:#F59E0B;"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="sb-text-xs" style="color:var(--warning-yellow);">Survival &amp; Progress</span>
+                        <span class="fw-bold" style="font-size:18px;color:var(--warning-yellow);">@Model.AvgSurvivalRate.ToString("F1")%</span>
+                    </div>
+                    <div style="font-size:12.5px;color:var(--text-light);line-height:1.7;">
+                        <div>Average Survival Index: <b style="color:var(--success-green);">@Model.AvgSurvivalRate.ToString("F1")%</b></div>
+                        <div>Reclamation Completion: <b style="color:var(--text-main);">@Model.ReclamationCompletionRate.ToString("F1")%</b></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROW 3: CHART (7 KOLOM) + KESIAPAN BIBIT & MATERIAL BALANCE (5 KOLOM) -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-7 col-lg-7">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title" id="main-chart-title">Nursery Activities &amp; Reclamation Dispatches (2026)</h6>
+                    <div class="pill-toggle">
+                        <button type="button" class="pill-toggle-btn active" onclick="switchDashboardChart('nursery', this)">Nursery In/Out</button>
+                        <button type="button" class="pill-toggle-btn" onclick="switchDashboardChart('stl', this)">STL (Plan vs Act)</button>
+                        <button type="button" class="pill-toggle-btn" onclick="switchDashboardChart('reveg', this)">Revegetasi (Plan vs Act)</button>
+                    </div>
+                </div>
+                <div class="sb-card-body">
+                    <div style="position:relative;height:300px;width:100%;">
+                        <canvas id="activities-chart-canvas"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-5 col-lg-5">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Kesiapan Bibit &amp; Material Balance</h6>
+                </div>
+                <div class="sb-card-body">
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <div class="text-center p-2" style="border:1px solid var(--border-color);border-radius:10px;">
+                                <div class="fw-bold mb-1" style="font-size:11.5px;">Pionir</div>
+                                <div style="height:80px;"><canvas id="donut-pionir"></canvas></div>
+                                <div style="font-size:10.5px;color:var(--text-light);margin-top:4px;">Siap Tanam <b>68.8%</b></div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-center p-2" style="border:1px solid var(--border-color);border-radius:10px;">
+                                <div class="fw-bold mb-1" style="font-size:11.5px;">Primer</div>
+                                <div style="height:80px;"><canvas id="donut-primer"></canvas></div>
+                                <div style="font-size:10.5px;color:var(--text-light);margin-top:4px;">Siap Tanam <b>68.8%</b></div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-center p-2" style="border:1px solid var(--border-color);border-radius:10px;">
+                                <div class="fw-bold mb-1" style="font-size:11.5px;">LCC</div>
+                                <div style="height:80px;"><canvas id="donut-lcc"></canvas></div>
+                                <div style="font-size:10.5px;color:var(--text-light);margin-top:4px;">CP 42% &bull; CM/PJ</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-center p-2" style="border:1px solid var(--border-color);border-radius:10px;">
+                                <div class="fw-bold mb-1" style="font-size:11.5px;">Dolomit</div>
+                                <div class="fw-bold my-2" style="font-size:18px;color:var(--success-green);">84%</div>
+                                <span class="badge-pill" style="background:var(--success-green);font-size:10px;">Aman</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-center p-2" style="border:1px solid var(--border-color);border-radius:10px;">
+                                <div class="fw-bold mb-1" style="font-size:11.5px;">Kompos</div>
+                                <div class="fw-bold my-2" style="font-size:18px;color:var(--warning-yellow);">72%</div>
+                                <span class="badge-pill" style="background:var(--warning-yellow);font-size:10px;">Monitor</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-center p-2" style="border:1px solid var(--border-color);border-radius:10px;">
+                                <div class="fw-bold mb-1" style="font-size:11.5px;">Pupuk</div>
+                                <div style="height:80px;"><canvas id="donut-pupuk"></canvas></div>
+                                <div style="font-size:10.5px;color:var(--text-light);margin-top:4px;">NPK &bull; TSP &bull; RP</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROW 4: TOP 5 SPECIES (5 KOLOM) + TOP RECLAMATION BLOCKS (7 KOLOM) -->
+    <div class="row g-3">
+        <div class="col-xl-5 col-lg-5">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Top 5 Species Distribution</h6>
+                </div>
+                <div class="sb-card-body d-flex flex-column gap-3">
+                    @foreach (var species in Model.SpeciesSummaries)
+                    {
+                        <div>
+                            <div class="d-flex justify-content-between mb-1" style="font-size:13px;font-weight:600;">
+                                <span>@species.SpeciesName</span>
+                                <span>@species.Count.ToString("N0") (@species.Percentage%)</span>
+                            </div>
+                            <div class="progress-bar-track" style="height:8px;">
+                                <div class="progress-bar-fill" style="width:@species.Percentage%;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-7 col-lg-7">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Top Reclamation Blocks (By Survival Index)</h6>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-primary" asp-action="Inventory" style="font-size:12px;padding:6px 12px;">
+                            <i class="fa-solid fa-boxes-stacked"></i> Inventori
+                        </a>
+                        <a class="btn btn-outline" asp-action="NurseryMap" style="font-size:12px;padding:6px 12px;">
+                            <i class="fa-solid fa-map-location-dot"></i> Visual WebGIS
+                        </a>
+                    </div>
+                </div>
+                <div class="sb-card-body">
+                    <div class="table-wrapper">
+                        <table class="custom-table data-table">
+                            <thead>
+                                <tr>
+                                    <th>Reclamation Block</th>
+                                    <th style="text-align:right;">Survival Rate (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var block in Model.BlockSurvivals)
+                                {
+                                    <tr>
+                                        <td>@block.BlockName</td>
+                                        <td style="text-align:right;font-weight:700;color:@(block.Rate >= 90 ? "var(--success-green)" : "var(--warning-yellow)")">
+                                            @block.Rate.ToString("F1")%
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 @section Scripts {
     <script>
+        let mainChart = null;
+        let nurseryChartData = null;
+
+        function renderMainChart(labels, ds1Label, ds1Data, ds1Color, ds2Label, ds2Data, ds2Color) {
+            const ctx = document.getElementById('activities-chart-canvas').getContext('2d');
+            if (mainChart) mainChart.destroy();
+            mainChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: ds1Label, data: ds1Data, backgroundColor: ds1Color, borderRadius: 6 },
+                        { label: ds2Label, data: ds2Data, backgroundColor: ds2Color, borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(148,163,184,0.15)' } },
+                        x: { grid: { display: false } }
+                    },
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+
+        function switchDashboardChart(mode, btn) {
+            document.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const titleEl = document.getElementById('main-chart-title');
+
+            if (mode === 'nursery' && nurseryChartData) {
+                titleEl.textContent = 'Nursery Activities & Reclamation Dispatches (2026)';
+                renderMainChart(nurseryChartData.labels, 'Bibit Diterima (In)', nurseryChartData.received, 'rgba(16,185,129,0.85)', 'Bibit Ditanam (Out)', nurseryChartData.planted, 'rgba(59,130,246,0.85)');
+            } else if (mode === 'stl') {
+                titleEl.textContent = 'Pencapaian STL Bulanan — Plan vs Actual (Ha)';
+                renderMainChart(['Jan','Feb','Mar','Apr','Mei','Jun'], 'Plan STL (Ha)', [18,22,25,24,26,25], 'rgba(59,130,246,0.85)', 'Actual STL (Ha)', [16.5,20.2,23.8,21.4,24.0,13.0], 'rgba(16,185,129,0.85)');
+            } else {
+                titleEl.textContent = 'Pencapaian Revegetasi Bulanan — Plan vs Actual (Ha)';
+                renderMainChart(['Jan','Feb','Mar','Apr','Mei','Jun'], 'Plan Revegetasi (Ha)', [15,20,24,25,28,28], 'rgba(139,92,246,0.85)', 'Actual Revegetasi (Ha)', [14.2,18.9,22.5,22.1,25.4,11.8], 'rgba(16,185,129,0.85)');
+            }
+        }
+
+        function initMiniDonut(id, labels, values, colors) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            new Chart(el.getContext('2d'), {
+                type: 'doughnut',
+                data: { labels: labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 0 }] },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '66%',
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
         document.addEventListener("DOMContentLoaded", function() {
             fetch("/Home/GetDashboardChartData")
                 .then(res => res.json())
                 .then(data => {
-                    const ctx = document.getElementById('activities-chart-canvas').getContext('2d');
-                    new Chart(ctx, {
-                        type: 'bar',
-                        data: {
-                            labels: data.labels,
-                            datasets: [
-                                {
-                                    label: 'Bibit Diterima (In)',
-                                    data: data.received,
-                                    backgroundColor: 'rgba(16, 185, 129, 0.85)',
-                                    borderColor: 'var(--success-green)',
-                                    borderWidth: 1.5,
-                                    borderRadius: 6
-                                },
-                                {
-                                    label: 'Bibit Ditanam (Out)',
-                                    data: data.planted,
-                                    backgroundColor: 'rgba(59, 130, 246, 0.85)',
-                                    borderColor: 'var(--info-blue)',
-                                    borderWidth: 1.5,
-                                    borderRadius: 6
-                                }
-                            ]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            scales: {
-                                y: {
-                                    beginAtZero: true,
-                                    grid: {
-                                        color: 'rgba(200, 200, 200, 0.1)'
-                                    }
-                                },
-                                x: {
-                                    grid: {
-                                        display: false
-                                    }
-                                }
-                            },
-                            plugins: {
-                                legend: {
-                                    position: 'bottom',
-                                    labels: {
-                                        color: getComputedStyle(document.documentElement).getPropertyValue('--text-main').trim()
-                                    }
-                                }
-                            }
-                        }
-                    });
+                    nurseryChartData = data;
+                    renderMainChart(data.labels, 'Bibit Diterima (In)', data.received, 'rgba(16,185,129,0.85)', 'Bibit Ditanam (Out)', data.planted, 'rgba(59,130,246,0.85)');
                 });
+
+            initMiniDonut('donut-pionir', ['Siap Tanam', 'Belum'], [68.8, 31.2], ['#3B82F6', '#F59E0B']);
+            initMiniDonut('donut-primer', ['Siap Tanam', 'Belum'], [68.8, 31.2], ['#10B981', '#F59E0B']);
+            initMiniDonut('donut-lcc', ['CP', 'CM', 'PJ', 'MB'], [42.3, 19.2, 19.2, 19.2], ['#3B82F6', '#F97316', '#84CC16', '#EAB308']);
+            initMiniDonut('donut-pupuk', ['NPK', 'TSP', 'RP'], [35.7, 32.1, 32.1], ['#F97316', '#84CC16', '#EAB308']);
         });
     </script>
 }

@@ -1,0 +1,493 @@
+@model List<Nursari.Models.NurseryDailyRow>
+@{
+    ViewData["Title"] = "Transaksi Harian Nursery";
+    var jenisList = ViewBag.JenisTxList as List<Nursari.Models.MasterItemDto> ?? new();
+    var spesiesList = ViewBag.SpesiesList as List<Nursari.Models.MasterItemDto> ?? new();
+    var lokasiList = ViewBag.LokasiList as List<Nursari.Models.MasterItemDto> ?? new();
+
+    var totalTx = Model.Count;
+    var totalIn = Model.Where(x => x.Arah == "IN" || x.JenisTx.Contains("IN", StringComparison.OrdinalIgnoreCase) || x.JenisTx.Contains("Produksi", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Jumlah);
+    var totalOut = Model.Where(x => x.Arah == "OUT" || x.JenisTx.Contains("Keluar", StringComparison.OrdinalIgnoreCase) || x.JenisTx.Contains("Mati", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Jumlah);
+    var pendingCount = Model.Count(x => x.StatusApproval == "PENDING_VERIFICATION");
+    var totalJumlah = Model.Sum(x => x.Jumlah);
+}
+
+<div class="container-fluid px-0">
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="sb-card sb-border-left-success mb-3" style="background:#ECFDF5;border-color:#A7F3D0;">
+            <div class="sb-card-body py-2 px-3" style="color:#065F46;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-circle-check me-1"></i> @TempData["Success"]
+            </div>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="sb-card sb-border-left-danger mb-3" style="background:#FEF2F2;border-color:#FECACA;">
+            <div class="sb-card-body py-2 px-3" style="color:#991B1B;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> @TempData["Error"]
+            </div>
+        </div>
+    }
+
+    <!-- SB ADMIN 2 PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <h1 class="h3 mb-1 fw-bold" style="font-size:22px;color:var(--text-main);">Transaksi Harian Nursery</h1>
+            <p class="mb-0" style="font-size:13px;color:var(--text-light);">
+                Sinkron langsung dengan menu <b>Input Nursery Harian</b> di Mobile &amp; mengirim notifikasi real-time ke akun SPV tujuan.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" onclick="exportDailyCsv()" class="btn btn-outline">
+                <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+            <button type="button" onclick="openDailyTxModal()" class="btn btn-primary">
+                <i class="fa-solid fa-plus"></i> Input Transaksi Baru
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 SB ADMIN 2 KPI CARDS -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Total Transaksi</div>
+                        <div class="fw-bold" style="font-size:22px;">@totalTx <span style="font-size:12px;color:var(--text-light);">Dok</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Web + Mobile Sync</div>
+                    </div>
+                    <i class="fa-solid fa-calendar-day fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Produksi / Masuk [IN]</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--primary-green);">@totalIn.ToString("N0")</div>
+                        <div style="font-size:11px;color:var(--text-light);">Penyapihan &amp; bibit baru</div>
+                    </div>
+                    <i class="fa-solid fa-arrow-trend-up fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-danger h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--critical-red);">Keluar / Mati [OUT]</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--critical-red);">@totalOut.ToString("N0")</div>
+                        <div style="font-size:11px;color:var(--text-light);">Distribusi &amp; mortalitas</div>
+                    </div>
+                    <i class="fa-solid fa-truck-ramp-box fa-2x" style="color:rgba(239,68,68,0.2);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Menunggu Verifikasi SPV</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--warning-yellow);">@pendingCount <span style="font-size:12px;color:var(--text-light);">Antrean</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Notifikasi terkirim ke SPV</div>
+                    </div>
+                    <i class="fa-solid fa-bell fa-2x" style="color:rgba(245,158,11,0.25);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DATATABLE TRANSAKSI HARIAN -->
+    <div class="sb-card">
+        <div class="sb-card-header">
+            <h6 class="sb-card-title">Log Transaksi Harian Nursery</h6>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);">
+                    Tampil: <b id="tx-visible-count">@totalTx</b> Transaksi
+                </span>
+                <span class="badge-pill" style="background:var(--primary-green);color:#fff;">
+                    Total Jumlah: <b id="tx-sum-jumlah">@totalJumlah.ToString("N0")</b>
+                </span>
+            </div>
+        </div>
+
+        <div class="sb-card-body">
+            <!-- FILTER FORM -->
+            <form method="get" class="filter-bar mb-3 pb-3" style="border-bottom:1px solid var(--border-color);">
+                <div class="filter-field" style="flex:1;min-width:170px;">
+                    <label>Cari Cepat</label>
+                    <input type="text" id="tx-quick-search" placeholder="No. dokumen, spesies, SPV..." oninput="filterDailyClient()" style="width:100% !important;" />
+                </div>
+                <div class="filter-field">
+                    <label>Week</label>
+                    <input type="number" name="week" value="@ViewBag.SelectedWeek" placeholder="Semua" style="min-width:80px;width:80px !important;" />
+                </div>
+                <div class="filter-field">
+                    <label>Month</label>
+                    <select name="month">
+                        <option value="">Semua Bulan</option>
+                        @for (int m = 1; m <= 12; m++)
+                        {
+                            <option value="@m" selected="@(ViewBag.SelectedMonth != null && (int)ViewBag.SelectedMonth == m)">@(new DateTime(2026, m, 1).ToString("MMM"))</option>
+                        }
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label>Jenis Transaksi</label>
+                    <select name="jenisTxId">
+                        <option value="">Semua Jenis</option>
+                        @foreach (var j in jenisList)
+                        {
+                            <option value="@j.Id" selected="@(ViewBag.SelectedJenisTx != null && (int)ViewBag.SelectedJenisTx == j.Id)">@j.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label>Kategori</label>
+                    <select name="kategori">
+                        <option value="">Semua</option>
+                        <option value="Pionir" selected="@(ViewBag.SelectedKategori?.ToString() == "Pionir")">Pionir</option>
+                        <option value="Primer" selected="@(ViewBag.SelectedKategori?.ToString() == "Primer")">Primer</option>
+                        <option value="Covercrop" selected="@(ViewBag.SelectedKategori?.ToString() == "Covercrop")">Covercrop</option>
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label>Status</label>
+                    <select name="status">
+                        <option value="">Semua Status</option>
+                        <option value="PENDING_VERIFICATION" selected="@(ViewBag.SelectedStatus?.ToString() == "PENDING_VERIFICATION")">Pending SPV</option>
+                        <option value="VERIFIED_SPV" selected="@(ViewBag.SelectedStatus?.ToString() == "VERIFIED_SPV")">Verified SPV</option>
+                        <option value="APPROVED" selected="@(ViewBag.SelectedStatus?.ToString() == "APPROVED")">Approved</option>
+                        <option value="REJECTED" selected="@(ViewBag.SelectedStatus?.ToString() == "REJECTED")">Rejected</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <a asp-action="DailyTransaction" class="btn btn-outline">Reset</a>
+            </form>
+
+            <div class="table-wrapper" style="overflow-x:auto;">
+                <table class="custom-table data-table" id="daily-tx-table">
+                    <thead>
+                        <tr>
+                            <th>No. Dokumen</th>
+                            <th>Tanggal</th>
+                            <th>Week</th>
+                            <th>Transaksi</th>
+                            <th>Kategori</th>
+                            <th>Spesies</th>
+                            <th>Pelaksana / Lokasi</th>
+                            <th style="text-align:right;">Jumlah</th>
+                            <th>SPV Tujuan</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="daily-tx-tbody">
+                        @if (!Model.Any())
+                        {
+                            <tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text-muted);">Belum ada data transaksi nursery harian. Input dari Mobile atau tombol di atas akan langsung tampil di sini.</td></tr>
+                        }
+                        @foreach (var r in Model)
+                        {
+                            var badgeColor = r.StatusApproval == "APPROVED" ? "#059669" : (r.StatusApproval == "REJECTED" ? "#DC2626" : (r.StatusApproval == "VERIFIED_SPV" ? "#0284C7" : "#D97706"));
+                            <tr data-qty="@r.Jumlah">
+                                <td style="font-family:monospace;font-weight:700;">@r.NoDokumen</td>
+                                <td>@r.Tanggal.ToString("dd MMM yyyy")</td>
+                                <td>W@(r.WeekNo)</td>
+                                <td>@r.JenisTx</td>
+                                <td>@r.Kategori</td>
+                                <td><b>@r.Spesies</b></td>
+                                <td>
+                                    <b>@r.Pelaksana</b><br />
+                                    <span style="font-size:11px;color:var(--text-light);">@r.Lokasi</span>
+                                </td>
+                                <td style="text-align:right;font-weight:800;">@r.Jumlah.ToString("N0")</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(r.SpvNama) && r.SpvNama != "-")
+                                    {
+                                        <span style="font-size:12px;font-weight:600;"><i class="fa-solid fa-user-check" style="color:var(--primary-green);"></i> @r.SpvNama</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--text-muted);">-</span>
+                                    }
+                                </td>
+                                <td><span class="badge-pill" style="background:@badgeColor;">@r.StatusApproval</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (Model.Any())
+                    {
+                        <tfoot>
+                            <tr style="background:var(--bg-gray);font-weight:800;border-top:2px solid var(--border-color);">
+                                <td colspan="7">TOTAL TRANSAKSI TAMPIL (<span id="tx-tfoot-count">@totalTx</span> Dokumen)</td>
+                                <td style="text-align:right;color:var(--primary-green);" id="tx-tfoot-sum">@totalJumlah.ToString("N0")</td>
+                                <td colspan="2"></td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL INPUT TRANSAKSI NURSERY HARIAN (SYNC MOBILE FLOW) -->
+<div id="modal-add-tx" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
+    <div class="sb-card" style="width:100%;max-width:720px;max-height:92vh;overflow-y:auto;">
+        <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
+            <h6 style="margin:0;font-size:15px;font-weight:800;color:#fff;">
+                <i class="fa-solid fa-mobile-screen-button me-1"></i> Input Transaksi Nursery Harian (Sync Mobile)
+            </h6>
+            <button type="button" onclick="closeDailyTxModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
+        </div>
+
+        <form asp-action="CreateDailyTransaction" method="post" class="monstera-form" onsubmit="return validateDailyTxForm()">
+            @Html.AntiForgeryToken()
+            <div class="sb-card-body">
+
+                <!-- SECTION A: DATA TRANSAKSI NURSERY -->
+                <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="section-badge">A</span>
+                        <span class="fw-bold" style="font-size:14px;">Data Transaksi Nursery</span>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label>Tanggal Transaksi *</label>
+                            <input type="date" name="tanggal" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label>Jenis Transaksi *</label>
+                            <select name="jenisTxId" required>
+                                @foreach (var j in jenisList)
+                                {
+                                    <option value="@j.Id">@j.Name</option>
+                                }
+                            </select>
+                        </div>
+
+                        <!-- PERUSAHAAN PELAKSANA (SEARCHABLE) -->
+                        <div class="col-md-6" style="position:relative;">
+                            <label>Perusahaan Pelaksana *</label>
+                            <div style="position:relative;">
+                                <input type="text" id="tx-perusahaan-input" name="perusahaan" autocomplete="off" placeholder="Ketik untuk cari perusahaan..." oninput="searchCompany(this.value)" onfocus="searchCompany(this.value)" required />
+                                <i class="fa-solid fa-magnifying-glass" style="position:absolute;right:11px;top:11px;color:var(--text-muted);font-size:12px;pointer-events:none;"></i>
+                            </div>
+                            <div id="tx-perusahaan-dropdown" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:190px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                        </div>
+
+                        <!-- PIC / CREW PENGAWAS (SEARCHABLE KARYAWAN) -->
+                        <div class="col-md-6" style="position:relative;">
+                            <label>PIC / Crew Pengawas (Perusahaan Terpilih)</label>
+                            <input type="hidden" id="tx-pic-nik" name="picNik" />
+                            <div style="position:relative;">
+                                <input type="text" id="tx-pic-input" autocomplete="off" placeholder="Ketik nama atau NIK karyawan..." oninput="searchEmployee('pic', this.value)" onfocus="searchEmployee('pic', this.value)" />
+                                <i class="fa-solid fa-user-magnifying-glass" style="position:absolute;right:11px;top:11px;color:var(--text-muted);font-size:12px;pointer-events:none;"></i>
+                            </div>
+                            <div id="tx-pic-dropdown" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:190px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                        </div>
+
+                        <div class="col-md-8">
+                            <label>Nama Spesies Bibit *</label>
+                            <select name="spesiesId" required>
+                                @foreach (var s in spesiesList)
+                                {
+                                    <option value="@s.Id">@s.Name (@s.Extra)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label>Jumlah (Batang / Kg) *</label>
+                            <input type="number" name="jumlah" min="1" placeholder="Contoh: 250" required />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label>Lokasi Tujuan (Opsional)</label>
+                            <select name="lokasiId">
+                                <option value="">Nursery IPM (Internal)</option>
+                                @foreach (var l in lokasiList)
+                                {
+                                    <option value="@l.Id">@l.Code &bull; @l.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label>Keterangan / Catatan</label>
+                            <input type="text" name="keterangan" placeholder="Catatan tambahan (opsional)" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION B: ATASAN / PENYETUJU (APPROVAL & MOBILE NOTIFIKASI SPV) -->
+                <div class="p-3" style="border:1px solid rgba(245,158,11,0.35);border-radius:12px;background:rgba(245,158,11,0.05);position:relative;">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="section-badge" style="background:#D97706;">B</span>
+                            <span class="fw-bold" style="font-size:14px;">Atasan / Penyetuju (Approval)</span>
+                        </div>
+                        <span style="font-size:11px;color:#B45309;font-weight:600;">
+                            <i class="fa-solid fa-bell"></i> Terkirim ke notifikasi Mobile SPV terpilih
+                        </span>
+                    </div>
+
+                    <input type="hidden" id="tx-spv-nik" name="spvNik" />
+                    <input type="hidden" id="tx-spv-nama" name="spvNama" />
+                    <label>Pilih Atasan / Penyetuju untuk Notifikasi &amp; Approval * <small style="color:var(--text-light);">(PT INDEXIM COALINDO &bull; ENVIRONMENTAL)</small></label>
+                    <div style="position:relative;">
+                        <input type="text" id="tx-spv-input" autocomplete="off" placeholder="Ketik nama atau NIK SPV Environmental..." oninput="searchEmployee('spv', this.value)" onfocus="searchEmployee('spv', this.value)" required />
+                        <i class="fa-solid fa-shield-check" style="position:absolute;right:11px;top:11px;color:var(--primary-green);font-size:13px;pointer-events:none;"></i>
+                    </div>
+                    <div id="tx-spv-dropdown" style="display:none;position:absolute;left:16px;right:16px;z-index:25;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:200px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                    <div id="tx-spv-selected-info" style="display:none;margin-top:6px;font-size:11.5px;color:var(--primary-green);font-weight:700;"></div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4 pt-3" style="border-top:1px solid var(--border-color);">
+                    <button type="button" onclick="closeDailyTxModal()" class="btn btn-outline">Batal</button>
+                    <button type="submit" class="btn btn-primary" style="background:linear-gradient(135deg,#0284C7 0%,#0EA5E9 100%);">
+                        <i class="fa-solid fa-paper-plane"></i> Ajukan Transaksi ke SPV
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openDailyTxModal() {
+            document.getElementById('modal-add-tx').style.display = 'flex';
+        }
+        function closeDailyTxModal() {
+            document.getElementById('modal-add-tx').style.display = 'none';
+        }
+
+        let companyTimer = null;
+        function searchCompany(q) {
+            clearTimeout(companyTimer);
+            companyTimer = setTimeout(() => {
+                fetch(`/Monstera/SearchPerusahaan?q=${encodeURIComponent(q || '')}`)
+                    .then(r => r.json())
+                    .then(list => {
+                        const dd = document.getElementById('tx-perusahaan-dropdown');
+                        dd.innerHTML = '';
+                        if (!list.length) { dd.style.display = 'none'; return; }
+                        list.forEach(comp => {
+                            const div = document.createElement('div');
+                            div.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:12.5px;border-bottom:1px solid var(--border-color);';
+                            div.textContent = comp;
+                            div.onmouseover = () => div.style.background = 'var(--primary-green-light)';
+                            div.onmouseout = () => div.style.background = 'transparent';
+                            div.onclick = () => {
+                                document.getElementById('tx-perusahaan-input').value = comp;
+                                dd.style.display = 'none';
+                            };
+                            dd.appendChild(div);
+                        });
+                        dd.style.display = 'block';
+                    });
+            }, 180);
+        }
+
+        let empTimers = {};
+        function searchEmployee(target, q) {
+            clearTimeout(empTimers[target]);
+            empTimers[target] = setTimeout(() => {
+                const comp = target === 'pic' ? (document.getElementById('tx-perusahaan-input').value || '') : '';
+                const spvParam = target === 'spv' ? '&onlySpvEnv=true' : '';
+                fetch(`/Monstera/SearchKaryawan?q=${encodeURIComponent(q || '')}&perusahaan=${encodeURIComponent(comp)}${spvParam}`)
+                    .then(r => r.json())
+                    .then(list => {
+                        const dd = document.getElementById(target === 'pic' ? 'tx-pic-dropdown' : 'tx-spv-dropdown');
+                        dd.innerHTML = '';
+                        if (!list.length) { dd.style.display = 'none'; return; }
+                        list.forEach(emp => {
+                            const div = document.createElement('div');
+                            div.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border-color);';
+                            div.innerHTML = `<b>${emp.nama}</b> <span style="color:var(--text-light);">(${emp.nik})</span><br/><small style="color:var(--text-light);">${emp.jabatan} &bull; ${emp.perusahaan}</small>`;
+                            div.onmouseover = () => div.style.background = 'var(--primary-green-light)';
+                            div.onmouseout = () => div.style.background = 'transparent';
+                            div.onclick = () => {
+                                if (target === 'pic') {
+                                    document.getElementById('tx-pic-nik').value = emp.nik;
+                                    document.getElementById('tx-pic-input').value = `${emp.nama} (${emp.nik})`;
+                                } else {
+                                    document.getElementById('tx-spv-nik').value = emp.nik;
+                                    document.getElementById('tx-spv-nama').value = emp.nama;
+                                    document.getElementById('tx-spv-input').value = `${emp.nama} (${emp.nik})`;
+                                    const info = document.getElementById('tx-spv-selected-info');
+                                    info.textContent = `✓ Notifikasi akan dikirim ke Mobile SPV: ${emp.nama} (NIK: ${emp.nik})`;
+                                    info.style.display = 'block';
+                                }
+                                dd.style.display = 'none';
+                            };
+                            dd.appendChild(div);
+                        });
+                        dd.style.display = 'block';
+                    });
+            }, 200);
+        }
+
+        function validateDailyTxForm() {
+            const spvNik = document.getElementById('tx-spv-nik').value;
+            const spvInput = document.getElementById('tx-spv-input').value.trim();
+            if (!spvNik && spvInput) {
+                document.getElementById('tx-spv-nama').value = spvInput;
+            }
+            return true;
+        }
+
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('#tx-perusahaan-input') && !e.target.closest('#tx-perusahaan-dropdown')) {
+                document.getElementById('tx-perusahaan-dropdown').style.display = 'none';
+            }
+            if (!e.target.closest('#tx-pic-input') && !e.target.closest('#tx-pic-dropdown')) {
+                document.getElementById('tx-pic-dropdown').style.display = 'none';
+            }
+            if (!e.target.closest('#tx-spv-input') && !e.target.closest('#tx-spv-dropdown')) {
+                document.getElementById('tx-spv-dropdown').style.display = 'none';
+            }
+        });
+
+        function filterDailyClient() {
+            const q = (document.getElementById('tx-quick-search').value || '').toLowerCase();
+            let count = 0, sum = 0;
+            document.querySelectorAll('#daily-tx-tbody tr[data-qty]').forEach(tr => {
+                const ok = !q || tr.innerText.toLowerCase().includes(q);
+                tr.dataset.sbFilterHidden = ok ? '0' : '1';
+                if (ok) {
+                    count++;
+                    sum += parseInt(tr.dataset.qty || '0', 10);
+                }
+            });
+            window.refreshSbPagination('#daily-tx-table', true);
+            document.getElementById('tx-visible-count').textContent = count;
+            document.getElementById('tx-sum-jumlah').textContent = sum.toLocaleString('id-ID');
+            const tc = document.getElementById('tx-tfoot-count');
+            const ts = document.getElementById('tx-tfoot-sum');
+            if (tc) tc.textContent = count;
+            if (ts) ts.textContent = sum.toLocaleString('id-ID');
+        }
+
+        function exportDailyCsv() {
+            const rows = Array.from(document.querySelectorAll('#daily-tx-tbody tr[data-qty]')).filter(r => r.style.display !== 'none');
+            let csv = 'No Dokumen,Tanggal,Week,Transaksi,Kategori,Spesies,Pelaksana,Jumlah,SPV,Status\n';
+            rows.forEach(r => {
+                const cols = Array.from(r.children).map(td => `"${td.innerText.replace(/"/g, '""').replace(/\n/g, ' ').trim()}"`);
+                csv += cols.join(',') + '\n';
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Transaksi_Harian_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+}

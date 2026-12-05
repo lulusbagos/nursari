@@ -6,6 +6,8 @@
     <title>@ViewData["Title"] - Enterprise Nursery System</title>
     
     <!-- CSS Stylesheets -->
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-grid.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-utilities.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     
     <!-- FontAwesome Icons -->
@@ -13,6 +15,10 @@
     
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Leaflet WebGIS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
     <!-- Sidebar backdrop overlay (mobile only) -->
@@ -23,59 +29,64 @@
         
         <!-- SIDEBAR NAVIGATION -->
         <aside class="sidebar">
-            <div class="sidebar-header">
-                <div class="sidebar-logo">
-                    <i class="fa-solid fa-seedling" style="color: var(--success-green);"></i>
-                    <span>NURSERY SYS</span>
-                </div>
+            <div class="sidebar-header nursari-brand-header">
+                <a asp-controller="Home" asp-action="Index" class="nursari-logo-link" title="Nursari Enterprise System">
+                    <img src="~/logo_nursari.png" alt="NURSARI" class="nursari-logo-img" />
+                </a>
             </div>
             
             <div class="sidebar-menu">
-                <div class="menu-label">Main Core</div>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")" asp-controller="Home" asp-action="Index">
-                    <i class="fa-solid fa-chart-line"></i> Executive Dashboard
+                @{
+                    var curCtrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+                    var curAct = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+                    var curTahap = Context.Request.Query["tahap"].ToString();
+                    var curStatus = Context.Request.Query["status"].ToString();
+                }
+                <div class="menu-label">Main Course</div>
+                <a class="menu-item @(curCtrl == "Home" && curAct == "Index" ? "active" : "")" asp-controller="Home" asp-action="Index">
+                    <i class="fa-solid fa-chart-line"></i> <span>Executive Dashboard</span>
                 </a>
-                
-                <div class="menu-label">Operations</div>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Inventory" ? "active" : "")" asp-controller="Home" asp-action="Inventory">
-                    <i class="fa-solid fa-warehouse"></i> Seedling Inventory
+                <a class="menu-item @(curCtrl == "Home" && curAct == "NurseryMap" ? "active" : "")" asp-controller="Home" asp-action="NurseryMap">
+                    <i class="fa-solid fa-map-location-dot"></i> <span>Visual WebGIS</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Ledger" ? "active" : "")" asp-controller="Home" asp-action="Ledger">
-                    <i class="fa-solid fa-list-ol"></i> Transaction Ledger
+
+                <div class="menu-label">Nursery Operation</div>
+                <a class="menu-item @(curCtrl == "Home" && curAct == "Inventory" ? "active" : "")" asp-controller="Home" asp-action="Inventory">
+                    <i class="fa-solid fa-warehouse"></i> <span>Inventori Bibit</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "NurseryMap" ? "active" : "")" asp-controller="Home" asp-action="NurseryMap">
-                    <i class="fa-solid fa-map-location-dot"></i> Visual Plot Map
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "DailyTransaction" ? "active" : "")" asp-controller="Monstera" asp-action="DailyTransaction">
+                    <i class="fa-solid fa-calendar-day"></i> <span>Transaksi Harian</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Monitoring" ? "active" : "")" asp-controller="Home" asp-action="Monitoring">
-                    <i class="fa-solid fa-gauge-high"></i> Growth Monitoring
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "StockMaterial" ? "active" : "")" asp-controller="Monstera" asp-action="StockMaterial">
+                    <i class="fa-solid fa-boxes-stacked"></i> <span>Stok Material</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Mortality" ? "active" : "")" asp-controller="Home" asp-action="Mortality">
-                    <i class="fa-solid fa-skull-crossbones"></i> Mortality Records
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "BibitRequests" ? "active" : "")" asp-controller="Monstera" asp-action="BibitRequests">
+                    <i class="fa-solid fa-clipboard-list"></i> <span>Form Permintaan Bibit &amp; Material</span>
                 </a>
-                
-                <div class="menu-label">Planning & ESG</div>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "StockOpname" ? "active" : "")" asp-controller="Home" asp-action="StockOpname">
-                    <i class="fa-solid fa-clipboard-check"></i> Stock Opname
+
+                <div class="menu-label">Reklamasi Revegetation</div>
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "LahanSiapTanam" ? "active" : "")" asp-controller="Monstera" asp-action="LahanSiapTanam">
+                    <i class="fa-solid fa-layer-group"></i> <span>Lahan Siap Tanam</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Planting" ? "active" : "")" asp-controller="Home" asp-action="Planting">
-                    <i class="fa-solid fa-route"></i> Planting Log
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "RevegetasiProgress" && curTahap != "P1P2" ? "active" : "")" asp-controller="Monstera" asp-action="RevegetasiProgress" asp-route-tahap="P0">
+                    <i class="fa-solid fa-seedling"></i> <span>Progres Penanaman Revegetasi Baru</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Survival" ? "active" : "")" asp-controller="Home" asp-action="Survival">
-                    <i class="fa-solid fa-percent"></i> Survival Analysis
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "RevegetasiProgress" && curTahap == "P1P2" ? "active" : "")" asp-controller="Monstera" asp-action="RevegetasiProgress" asp-route-tahap="P1P2">
+                    <i class="fa-solid fa-tree"></i> <span>Progres Pemeliharaan</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "Reclamation" ? "active" : "")" asp-controller="Home" asp-action="Reclamation">
-                    <i class="fa-solid fa-mountain"></i> Reclamation Targets
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "EvaluasiNdvi" ? "active" : "")" asp-controller="Monstera" asp-action="EvaluasiNdvi">
+                    <i class="fa-solid fa-satellite"></i> <span>Evaluasi NDVI</span>
                 </a>
-                
-                <div class="menu-label">Reports & Config</div>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "MasterData" ? "active" : "")" asp-controller="Home" asp-action="MasterData">
-                    <i class="fa-solid fa-database"></i> Master Registry
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "EvaluasiPup" ? "active" : "")" asp-controller="Monstera" asp-action="EvaluasiPup">
+                    <i class="fa-solid fa-chart-area"></i> <span>Evaluasi PUP</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "UserManagement" ? "active" : "")" asp-controller="Home" asp-action="UserManagement">
-                    <i class="fa-solid fa-users-gear"></i> User Matrix
+
+                <div class="menu-label">Data Management</div>
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "ApprovalCenter" ? "active" : "")" asp-controller="Monstera" asp-action="ApprovalCenter" asp-route-status="ALL_PENDING">
+                    <i class="fa-solid fa-check-double"></i> <span>Approval (Suptend + Manager)</span>
                 </a>
-                <a class="menu-item @(ViewContext.RouteData.Values["action"]?.ToString() == "AuditTrail" ? "active" : "")" asp-controller="Home" asp-action="AuditTrail">
-                    <i class="fa-solid fa-shield-halved"></i> Audit Trail
+                <a class="menu-item @(curCtrl == "Monstera" && curAct == "MasterData" ? "active" : "")" asp-controller="Monstera" asp-action="MasterData">
+                    <i class="fa-solid fa-database"></i> <span>Master Data</span>
                 </a>
             </div>
             
@@ -97,13 +108,17 @@
                         <i class="fa-solid fa-bars"></i>
                     </div>
                     <div class="breadcrumb">
-                        <span>Enterprise</span>
+                        <span>Nursari</span>
                         <span class="breadcrumb-separator"><i class="fa-solid fa-chevron-right" style="font-size: 10px;"></i></span>
                         <span class="breadcrumb-current">@ViewData["Title"]</span>
                     </div>
                 </div>
                 
                 <div class="navbar-right">
+                    <div class="sync-pill" title="Terhubung ke SQL Server &amp; Aplikasi Mobile">
+                        <span class="sync-dot"></span>
+                        <span>Mobile Sync Live</span>
+                    </div>
                     <div class="nav-search">
                         <i class="fa-solid fa-magnifying-glass"></i>
                         <input type="text" id="global-search-input" placeholder="Search batch, area, logs..." onkeyup="filterTableData()">
@@ -202,6 +217,7 @@
         }
     </script>
 
+    <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -1,0 +1,636 @@
+@model List<Nursari.Models.LahanSiapTanamRow>
+@{
+    ViewData["Title"] = "Lahan Siap Tanam (STL)";
+    var pits = ViewBag.Pits as List<Nursari.Models.MasterItemDto> ?? new();
+    var pelaksanaList = ViewBag.PelaksanaList as List<Nursari.Models.MasterItemDto> ?? new();
+    decimal totalFinal = ViewBag.TotalLuasFinal != null ? (decimal)ViewBag.TotalLuasFinal : Model.Sum(x => x.LuasFinalHa);
+    decimal totalRencana = Model.Sum(x => x.LuasPencapaianBaHa);
+    decimal target = ViewBag.TargetTahunan != null ? (decimal)ViewBag.TargetTahunan : 140m;
+    var pct = target > 0 ? Math.Round(totalFinal / target * 100m, 1) : 0m;
+    var sisaGap = Math.Max(0m, target - totalFinal);
+
+    var pitSummary = Model
+        .GroupBy(x => x.Pit)
+        .Select(g => new { Pit = g.Key, Ha = g.Sum(x => x.LuasFinalHa) })
+        .OrderByDescending(x => x.Ha)
+        .ToList();
+
+    var mitraSummary = Model
+        .GroupBy(x => string.IsNullOrWhiteSpace(x.Mitra) ? "Internal" : x.Mitra)
+        .Select(g => new { Mitra = g.Key, Ha = g.Sum(x => x.LuasFinalHa), Count = g.Count() })
+        .OrderByDescending(x => x.Ha)
+        .ToList();
+
+    var distinctStatus = Model.Select(x => x.StatusArea).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x => x).ToList();
+}
+
+<div class="container-fluid px-0">
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="sb-card sb-border-left-success mb-3" style="background:#ECFDF5;border-color:#A7F3D0;">
+            <div class="sb-card-body py-2 px-3" style="color:#065F46;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-circle-check me-1"></i> @TempData["Success"]
+            </div>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="sb-card sb-border-left-danger mb-3" style="background:#FEF2F2;border-color:#FECACA;">
+            <div class="sb-card-body py-2 px-3" style="color:#991B1B;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> @TempData["Error"]
+            </div>
+        </div>
+    }
+
+    <!-- SB ADMIN 2 PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <h1 class="h3 mb-1 fw-bold" style="font-size:22px;color:var(--text-main);">Lahan Siap Tanam (STL)</h1>
+            <p class="mb-0" style="font-size:13px;color:var(--text-light);">
+                Berita Acara Realisasi Reklamasi 2026, manajemen area, serta pemetaan titik-titik GPS terintegrasi Mobile.
+            </p>
+        </div>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            <form method="get" class="filter-bar">
+                <div class="filter-field">
+                    <label>Filter Pit</label>
+                    <select name="pit">
+                        <option value="">Semua Pit</option>
+                        @foreach (var p in pits)
+                        {
+                            <option value="@p.Code" selected="@(ViewBag.SelectedPit?.ToString() == p.Code)">@p.Code - @p.Name</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-outline">Terapkan</button>
+            </form>
+            <button type="button" onclick="exportStlCsv()" class="btn btn-outline" style="align-self:flex-end;">
+                <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+            <button type="button" onclick="openStlModal()" class="btn btn-primary" style="align-self:flex-end;">
+                <i class="fa-solid fa-plus"></i> Input BA &amp; GPS
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 SB ADMIN 2 KPI CARDS -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Total Realisasi STL (BA)</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--primary-green);">@totalFinal.ToString("N2") <span style="font-size:12px;color:var(--text-light);">Ha</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">@Model.Count dokumen Berita Acara</div>
+                    </div>
+                    <i class="fa-solid fa-layer-group fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Target Reklamasi 2026</div>
+                        <div class="fw-bold" style="font-size:22px;">@target.ToString("N0") <span style="font-size:12px;color:var(--text-light);">Ha</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Rencana tahunan RKAB</div>
+                    </div>
+                    <i class="fa-solid fa-bullseye fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="sb-text-xs" style="color:var(--primary-green);">Pencapaian YTD</span>
+                        <span class="fw-bold" style="font-size:14px;color:var(--primary-green);">@pct%</span>
+                    </div>
+                    <div class="progress-bar-track my-2" style="height:8px;">
+                        <div class="progress-bar-fill" style="width:@Math.Min(100m, pct).ToString(System.Globalization.CultureInfo.InvariantCulture)%;"></div>
+                    </div>
+                    <div style="font-size:11px;color:var(--text-light);">Progres terhadap target @target.ToString("N0") Ha</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Sisa Gap Target</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--warning-yellow);">@sisaGap.ToString("N2") <span style="font-size:12px;color:var(--text-light);">Ha</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Kebutuhan penyelesaian BA</div>
+                    </div>
+                    <i class="fa-solid fa-hourglass-half fa-2x" style="color:rgba(245,158,11,0.25);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ANALYTICS ROW: REALISASI PER PIT + RINGKASAN MITRA -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-7 col-lg-7">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Distribusi Realisasi STL per Pit (Ha)</h6>
+                </div>
+                <div class="sb-card-body">
+                    <div style="height:210px;width:100%;">
+                        <canvas id="stl-pit-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-5 col-lg-5">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Kontribusi Realisasi per Mitra</h6>
+                </div>
+                <div class="sb-card-body d-flex flex-column gap-3">
+                    @foreach (var m in mitraSummary)
+                    {
+                        var mPct = totalFinal > 0 ? Math.Round(m.Ha / totalFinal * 100m, 1) : 0m;
+                        <div>
+                            <div class="d-flex justify-content-between mb-1" style="font-size:12.5px;font-weight:600;">
+                                <span>@m.Mitra <span style="color:var(--text-light);font-weight:400;">(@m.Count BA)</span></span>
+                                <span><b>@m.Ha.ToString("N2") Ha</b> (@mPct%)</span>
+                            </div>
+                            <div class="progress-bar-track" style="height:7px;">
+                                <div class="progress-bar-fill" style="width:@mPct.ToString(System.Globalization.CultureInfo.InvariantCulture)%;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DATATABLE LAHAN SIAP TANAM (SB ADMIN 2 + PAGINATION + EDIT) -->
+    <div class="sb-card">
+        <div class="sb-card-header">
+            <h6 class="sb-card-title">Daftar Berita Acara Lahan Siap Tanam (STL)</h6>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);">
+                    Tampil: <b id="stl-visible-count">@Model.Count</b> BA
+                </span>
+                <span class="badge-pill" style="background:var(--primary-green);color:#fff;">
+                    Luas Final: <b id="stl-sum-final">@totalFinal.ToString("N2")</b> Ha
+                </span>
+            </div>
+        </div>
+
+        <div class="sb-card-body">
+            <div class="row g-2 align-items-end mb-3 pb-3" style="border-bottom:1px solid var(--border-color);">
+                <div class="col-md-5">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Cari Area / Blok / Mitra / Bulan BA</label>
+                    <input type="text" id="stl-search" placeholder="Ketik kata kunci..." oninput="applyStlFilter()" style="width:100%;padding:7px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;" />
+                </div>
+                <div class="col-md-3">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Status Area</label>
+                    <select id="stl-status" onchange="applyStlFilter()" style="width:100%;padding:7px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;">
+                        <option value="">Semua Status Area</option>
+                        @foreach (var st in distinctStatus)
+                        {
+                            <option value="@st">@st</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="button" onclick="resetStlFilter()" class="btn btn-outline w-100" style="padding:7px 10px;font-size:12.5px;">
+                        <i class="fa-solid fa-rotate-left"></i> Reset
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-wrapper" style="overflow-x:auto;">
+                <table class="custom-table data-table" id="stl-datatable">
+                    <thead>
+                        <tr>
+                            <th>Pit</th>
+                            <th>Area &amp; Sub Area</th>
+                            <th>Blok / Remarks</th>
+                            <th>Mitra</th>
+                            <th>Status</th>
+                            <th style="text-align:right;">Luas BA (Ha)</th>
+                            <th style="text-align:right;">Luas Final (Ha)</th>
+                            <th>Koordinat GPS</th>
+                            <th>Tanggal BA</th>
+                            <th style="text-align:center;">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stl-tbody">
+                        @foreach (var r in Model)
+                        {
+                            var hasGps = r.Lat.HasValue && r.Lon.HasValue;
+                            var latStr = r.Lat?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                            var lonStr = r.Lon?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                            var tglStr = r.TanggalBa?.ToString("yyyy-MM-dd") ?? DateTime.Today.ToString("yyyy-MM-dd");
+
+                            <tr data-status="@r.StatusArea" data-rencana="@r.LuasPencapaianBaHa.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-final="@r.LuasFinalHa.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                <td><span class="badge gray">@r.Pit</span></td>
+                                <td>
+                                    <b>@r.Area</b>
+                                    @if (!string.IsNullOrWhiteSpace(r.SubArea))
+                                    {
+                                        <div style="font-size:11px;color:var(--text-light);">@r.SubArea @(!string.IsNullOrWhiteSpace(r.Blok) ? $"• {r.Blok}" : "")</div>
+                                    }
+                                </td>
+                                <td>@r.Remarks</td>
+                                <td>@r.Mitra</td>
+                                <td>@r.StatusArea</td>
+                                <td style="text-align:right;">@r.LuasPencapaianBaHa.ToString("N3")</td>
+                                <td style="text-align:right;font-weight:800;color:var(--primary-green);">@r.LuasFinalHa.ToString("N3")</td>
+                                <td style="font-size:11px;">
+                                    @if (hasGps)
+                                    {
+                                        <span class="badge green" style="font-family:monospace;">@r.Lat?.ToString("N4"), @r.Lon?.ToString("N4")</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--text-muted);">Belum diisi</span>
+                                    }
+                                </td>
+                                <td>@(r.TanggalBa?.ToString("dd MMM yyyy") ?? "-")</td>
+                                <td style="text-align:center;">
+                                    <button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:11.5px;"
+                                            data-baid="@r.BaId"
+                                            data-lokasiid="@r.LokasiId"
+                                            data-pitid="@r.PitId"
+                                            data-area="@r.Area"
+                                            data-subarea="@r.SubArea"
+                                            data-blok="@r.Blok"
+                                            data-pelaksanaid="@r.PelaksanaId"
+                                            data-statusarea="@r.StatusArea"
+                                            data-luasba="@r.LuasPencapaianBaHa.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-luasfinal="@r.LuasFinalHa.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                            data-tgl="@tglStr"
+                                            data-month="@r.FinishedMonth"
+                                            data-tw="@r.Triwulan"
+                                            data-remarks="@r.Remarks"
+                                            data-note="@r.Note"
+                                            data-lat="@latStr"
+                                            data-lon="@lonStr"
+                                            data-geo="@r.GeojsonBoundary"
+                                            onclick="openEditStlModal(this)">
+                                        <i class="fa-solid fa-pen-to-square"></i> Edit
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr style="background:var(--bg-gray);font-weight:800;border-top:2px solid var(--border-color);">
+                            <td colspan="5">TOTAL HASIL FILTER (<span id="stl-tfoot-count">@Model.Count</span> BA)</td>
+                            <td style="text-align:right;" id="stl-tfoot-rencana">@totalRencana.ToString("N3")</td>
+                            <td style="text-align:right;color:var(--primary-green);" id="stl-tfoot-final">@totalFinal.ToString("N3")</td>
+                            <td colspan="3"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL INPUT / EDIT LAHAN SIAP TANAM + AREA & TITIK GPS -->
+<div id="modal-stl" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
+    <div class="sb-card" style="width:100%;max-width:920px;max-height:92vh;overflow-y:auto;">
+        <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
+            <h6 id="modal-stl-title" style="margin:0;font-size:15px;font-weight:800;color:#fff;">
+                <i class="fa-solid fa-layer-group me-1"></i> Input Lahan Siap Tanam &amp; Titik GPS
+            </h6>
+            <button type="button" onclick="closeStlModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
+        </div>
+
+        <form asp-action="SaveLahanSiapTanam" method="post" class="monstera-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="stl-baId" name="baId" value="0" />
+            <input type="hidden" id="stl-lokasiId" name="lokasiId" value="0" />
+
+            <div class="sb-card-body">
+                <div class="row g-3">
+                    <!-- LEFT: AREA & DATA BERITA ACARA -->
+                    <div class="col-lg-6">
+                        <div class="p-3 h-100" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                            <div class="d-flex align-items-center gap-2 mb-3">
+                                <span class="section-badge">A</span>
+                                <span class="fw-bold" style="font-size:13.5px;">Identitas Area &amp; Berita Acara</span>
+                            </div>
+
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <label>Pit *</label>
+                                    <select id="stl-pitId" name="pitId" required>
+                                        @foreach (var p in pits)
+                                        {
+                                            <option value="@p.Id">@p.Code</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-md-8">
+                                    <label>Nama Area *</label>
+                                    <input type="text" id="stl-area" name="area" placeholder="Contoh: Waste Dump 09" required />
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Sub Area</label>
+                                    <input type="text" id="stl-subArea" name="subArea" placeholder="Contoh: TempuDo 2" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Blok</label>
+                                    <input type="text" id="stl-blok" name="blok" placeholder="Contoh: Blok R15" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Mitra / Pelaksana *</label>
+                                    <select id="stl-pelaksanaId" name="pelaksanaId" required>
+                                        @foreach (var p in pelaksanaList)
+                                        {
+                                            <option value="@p.Id">@p.Code - @p.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Status Area</label>
+                                    <select id="stl-statusArea" name="statusArea">
+                                        <option value="PPKH">PPKH</option>
+                                        <option value="APL">APL</option>
+                                        <option value="Non-PPKH">Non-PPKH</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Luas Rencana / BA (Ha)</label>
+                                    <input type="number" step="0.001" id="stl-luasBa" name="luasPencapaianBaHa" placeholder="0.000" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Luas Final (Ha) *</label>
+                                    <input type="number" step="0.001" id="stl-luasFinal" name="luasFinalHa" placeholder="0.000" required />
+                                </div>
+                                <div class="col-md-4">
+                                    <label>Tanggal BA</label>
+                                    <input type="date" id="stl-tanggalBa" name="tanggalBa" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label>Bulan BA</label>
+                                    <input type="text" id="stl-finishedMonth" name="finishedMonth" placeholder="Nov" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label>Triwulan</label>
+                                    <input type="text" id="stl-triwulan" name="triwulan" placeholder="Q4" />
+                                </div>
+                                <div class="col-12">
+                                    <label>Remarks / Keterangan Blok</label>
+                                    <input type="text" id="stl-remarks" name="remarks" placeholder="Contoh: WD09 RL 230 tahap 2" />
+                                </div>
+                                <div class="col-12">
+                                    <label>Catatan</label>
+                                    <input type="text" id="stl-note" name="note" placeholder="Catatan tambahan (opsional)" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT: TITIK-TITIK GPS & MINI PETA -->
+                    <div class="col-lg-6">
+                        <div class="p-3 h-100" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="section-badge" style="background:var(--info-blue);">B</span>
+                                    <span class="fw-bold" style="font-size:13.5px;">Titik-Titik GPS &amp; Poligon Area</span>
+                                </div>
+                                <button type="button" onclick="clearModalGpsPoints()" class="btn btn-outline" style="padding:3px 9px;font-size:11px;">
+                                    <i class="fa-solid fa-eraser"></i> Bersihkan Titik
+                                </button>
+                            </div>
+
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label>Latitude Pusat</label>
+                                    <input type="number" step="0.000001" id="stl-lat" name="lat" placeholder="-2.148200" />
+                                </div>
+                                <div class="col-6">
+                                    <label>Longitude Pusat</label>
+                                    <input type="number" step="0.000001" id="stl-lon" name="lon" placeholder="117.481900" />
+                                </div>
+                            </div>
+
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label style="margin:0;">Klik Peta untuk Menambah Titik GPS Batas Area</label>
+                                </div>
+                                <div id="stl-mini-map" style="height:210px;width:100%;border-radius:8px;border:1px solid var(--border-color);"></div>
+                            </div>
+
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label style="margin:0;">Daftar Titik Koordinat GPS (1 baris = <code>lat, lng</code>)</label>
+                                    <button type="button" onclick="previewModalPolygon()" class="btn btn-outline" style="padding:2px 8px;font-size:11px;">Preview Peta</button>
+                                </div>
+                                <textarea id="stl-geo" name="geojsonBoundary" rows="4" placeholder="-2.144000, 117.475000&#10;-2.144000, 117.480000&#10;-2.148000, 117.480000" style="font-family:monospace;font-size:11.5px;"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4 pt-3" style="border-top:1px solid var(--border-color);">
+                    <button type="button" onclick="closeStlModal()" class="btn btn-outline">Batal</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Simpan Data BA &amp; GPS</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let stlMiniMap = null;
+        let stlMiniGroup = null;
+        let stlPoints = [];
+
+        function initMiniMapIfNeeded() {
+            if (!stlMiniMap) {
+                stlMiniMap = L.map('stl-mini-map').setView([-2.1482, 117.4819], 13);
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                    attribution: 'Esri Imagery'
+                }).addTo(stlMiniMap);
+                stlMiniGroup = L.layerGroup().addTo(stlMiniMap);
+
+                stlMiniMap.on('click', function (e) {
+                    const pt = [e.latlng.lat, e.latlng.lng];
+                    stlPoints.push(pt);
+                    syncPointsToInputs();
+                    drawMiniMap();
+                });
+            }
+            setTimeout(() => stlMiniMap.invalidateSize(), 200);
+        }
+
+        function syncPointsToInputs() {
+            document.getElementById('stl-geo').value = stlPoints.map(p => `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`).join('\n');
+            if (stlPoints.length > 0) {
+                const avgLat = stlPoints.reduce((s, p) => s + p[0], 0) / stlPoints.length;
+                const avgLon = stlPoints.reduce((s, p) => s + p[1], 0) / stlPoints.length;
+                document.getElementById('stl-lat').value = avgLat.toFixed(6);
+                document.getElementById('stl-lon').value = avgLon.toFixed(6);
+            }
+        }
+
+        function drawMiniMap() {
+            if (!stlMiniGroup) return;
+            stlMiniGroup.clearLayers();
+            stlPoints.forEach((p, idx) => {
+                L.circleMarker(p, { radius: 5, color: '#fff', fillColor: '#10B981', fillOpacity: 1, weight: 2 })
+                    .bindTooltip(`Titik #${idx + 1}`)
+                    .addTo(stlMiniGroup);
+            });
+            if (stlPoints.length >= 3) {
+                const poly = L.polygon(stlPoints, { color: '#3B82F6', fillColor: '#3B82F6', fillOpacity: 0.3, weight: 2 }).addTo(stlMiniGroup);
+                stlMiniMap.fitBounds(poly.getBounds(), { padding: [25, 25] });
+            } else if (stlPoints.length === 1) {
+                stlMiniMap.setView(stlPoints[0], 14);
+            }
+        }
+
+        function previewModalPolygon() {
+            const lines = (document.getElementById('stl-geo').value || '').split('\n').map(l => l.trim()).filter(Boolean);
+            stlPoints = [];
+            for (const line of lines) {
+                const parts = line.split(/[,\s;]+/).map(Number).filter(n => !isNaN(n));
+                if (parts.length >= 2) stlPoints.push([parts[0], parts[1]]);
+            }
+            if (stlPoints.length === 0) {
+                const lat = parseFloat(document.getElementById('stl-lat').value);
+                const lon = parseFloat(document.getElementById('stl-lon').value);
+                if (!isNaN(lat) && !isNaN(lon)) stlPoints.push([lat, lon]);
+            }
+            drawMiniMap();
+        }
+
+        function clearModalGpsPoints() {
+            stlPoints = [];
+            document.getElementById('stl-geo').value = '';
+            document.getElementById('stl-lat').value = '';
+            document.getElementById('stl-lon').value = '';
+            if (stlMiniGroup) stlMiniGroup.clearLayers();
+        }
+
+        function openStlModal() {
+            document.getElementById('modal-stl-title').innerHTML = '<i class="fa-solid fa-plus me-1"></i> Input Lahan Siap Tanam &amp; Titik GPS';
+            document.getElementById('stl-baId').value = '0';
+            document.getElementById('stl-lokasiId').value = '0';
+            document.getElementById('stl-area').value = '';
+            document.getElementById('stl-subArea').value = '';
+            document.getElementById('stl-blok').value = '';
+            document.getElementById('stl-luasBa').value = '';
+            document.getElementById('stl-luasFinal').value = '';
+            document.getElementById('stl-remarks').value = '';
+            document.getElementById('stl-note').value = '';
+            clearModalGpsPoints();
+            document.getElementById('modal-stl').style.display = 'flex';
+            initMiniMapIfNeeded();
+        }
+
+        function openEditStlModal(btn) {
+            const d = btn.dataset;
+            document.getElementById('modal-stl-title').innerHTML = '<i class="fa-solid fa-pen-to-square me-1"></i> Edit Lahan Siap Tanam &amp; Titik GPS';
+            document.getElementById('stl-baId').value = d.baid || '0';
+            document.getElementById('stl-lokasiId').value = d.lokasiid || '0';
+            if (d.pitid && d.pitid !== '0') document.getElementById('stl-pitId').value = d.pitid;
+            document.getElementById('stl-area').value = d.area || '';
+            document.getElementById('stl-subArea').value = d.subarea || '';
+            document.getElementById('stl-blok').value = d.blok || '';
+            if (d.pelaksanaid && d.pelaksanaid !== '0') document.getElementById('stl-pelaksanaId').value = d.pelaksanaid;
+            if (d.statusarea) document.getElementById('stl-statusArea').value = d.statusarea;
+            document.getElementById('stl-luasBa').value = d.luasba || '';
+            document.getElementById('stl-luasFinal').value = d.luasfinal || '';
+            document.getElementById('stl-tanggalBa').value = d.tgl || '';
+            document.getElementById('stl-finishedMonth').value = d.month || '';
+            document.getElementById('stl-triwulan').value = d.tw || '';
+            document.getElementById('stl-remarks').value = d.remarks || '';
+            document.getElementById('stl-note').value = d.note || '';
+            document.getElementById('stl-lat').value = d.lat || '';
+            document.getElementById('stl-lon').value = d.lon || '';
+            document.getElementById('stl-geo').value = d.geo || '';
+
+            document.getElementById('modal-stl').style.display = 'flex';
+            initMiniMapIfNeeded();
+            previewModalPolygon();
+        }
+
+        function closeStlModal() {
+            document.getElementById('modal-stl').style.display = 'none';
+        }
+
+        function applyStlFilter() {
+            const q = (document.getElementById('stl-search').value || '').toLowerCase();
+            const st = document.getElementById('stl-status').value;
+            let count = 0, sumR = 0, sumF = 0;
+
+            document.querySelectorAll('#stl-tbody tr').forEach(tr => {
+                const okText = !q || tr.innerText.toLowerCase().includes(q);
+                const okSt = !st || tr.dataset.status === st;
+                if (okText && okSt) {
+                    tr.dataset.sbFilterHidden = '0';
+                    count++;
+                    sumR += parseFloat(tr.dataset.rencana || '0');
+                    sumF += parseFloat(tr.dataset.final || '0');
+                } else {
+                    tr.dataset.sbFilterHidden = '1';
+                }
+            });
+
+            document.getElementById('stl-visible-count').textContent = count;
+            document.getElementById('stl-tfoot-count').textContent = count;
+            document.getElementById('stl-sum-final').textContent = sumF.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('stl-tfoot-rencana').textContent = sumR.toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+            document.getElementById('stl-tfoot-final').textContent = sumF.toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+            window.refreshSbPagination('#stl-datatable', true);
+        }
+
+        function resetStlFilter() {
+            document.getElementById('stl-search').value = '';
+            document.getElementById('stl-status').value = '';
+            applyStlFilter();
+        }
+
+        function exportStlCsv() {
+            const rows = Array.from(document.querySelectorAll('#stl-tbody tr')).filter(r => r.dataset.sbFilterHidden !== '1');
+            let csv = 'Pit,Area,Blok,Mitra,Status Area,Luas Rencana (Ha),Luas Final (Ha),Koordinat GPS,Tanggal BA\n';
+            rows.forEach(r => {
+                const cols = Array.from(r.children).slice(0, 9).map(td => `"${td.innerText.replace(/"/g, '""').replace(/\n/g, ' ').trim()}"`);
+                csv += cols.join(',') + '\n';
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Lahan_Siap_Tanam_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const ctx = document.getElementById('stl-pit-chart').getContext('2d');
+            const labels = [@Html.Raw(string.Join(",", pitSummary.Select(p => $"'{p.Pit.Replace("'", "\\'")}'")))];
+            const values = [@string.Join(",", pitSummary.Select(p => p.Ha.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Realisasi STL (Ha)',
+                        data: values,
+                        backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        });
+    </script>
+}

@@ -1,0 +1,617 @@
+@model List<Nursari.Models.RevegetasiProgressRow>
+@{
+    var activeTahap = ViewBag.SelectedTahap?.ToString() ?? "";
+    ViewData["Title"] = activeTahap == "P1P2" ? "Progres Pemeliharaan (P1/P2)" : "Progres Penanaman Revegetasi Baru (P0)";
+
+    var pits = ViewBag.Pits as List<Nursari.Models.MasterItemDto> ?? new();
+    var lokasiList = ViewBag.LokasiList as List<Nursari.Models.MasterItemDto> ?? new();
+    var pekerjaanList = ViewBag.PekerjaanList as List<Nursari.Models.MasterItemDto> ?? new();
+    var spesiesList = ViewBag.SpesiesList as List<Nursari.Models.MasterItemDto> ?? new();
+
+    var totalLaporan = Model.Count;
+    var totalLuas = Model.Sum(x => x.LuasDikerjakanHa);
+    var totalPekerja = Model.Sum(x => x.JumlahPekerja);
+    var pendingCount = Model.Count(x => x.StatusApproval == "PENDING_VERIFICATION");
+}
+
+<div class="container-fluid px-0">
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="sb-card sb-border-left-success mb-3" style="background:#ECFDF5;border-color:#A7F3D0;">
+            <div class="sb-card-body py-2 px-3" style="color:#065F46;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-circle-check me-1"></i> @TempData["Success"]
+            </div>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="sb-card sb-border-left-danger mb-3" style="background:#FEF2F2;border-color:#FECACA;">
+            <div class="sb-card-body py-2 px-3" style="color:#991B1B;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> @TempData["Error"]
+            </div>
+        </div>
+    }
+
+    <!-- SB ADMIN 2 PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <h1 class="h3 mb-1 fw-bold" style="font-size:22px;color:var(--text-main);">
+                @(activeTahap == "P1P2" ? "Progres Pemeliharaan Revegetasi (P1 / P2)" : "Progres Penanaman Revegetasi Baru (P0)")
+            </h1>
+            <p class="mb-0" style="font-size:13px;color:var(--text-light);">
+                Terhubung langsung dengan <a asp-action="LahanSiapTanam" style="color:var(--primary-green);font-weight:600;text-decoration:underline;">Lahan Siap Tanam (STL)</a>,
+                <a asp-action="ApprovalCenter" asp-route-modul="REVEGETASI" style="color:var(--info-blue);font-weight:600;text-decoration:underline;">Approval Center</a>, dan aplikasi Mobile.
+            </p>
+        </div>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            <button type="button" onclick="exportRevegCsv()" class="btn btn-outline">
+                <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+            <button type="button" onclick="openRevegModal()" class="btn btn-primary">
+                <i class="fa-solid fa-plus"></i> Input Revegetasi (P0/P1/P2)
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 SB ADMIN 2 KPI CARDS -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Total Laporan</div>
+                        <div class="fw-bold" style="font-size:22px;">@totalLaporan <span style="font-size:12px;color:var(--text-light);">Dok</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Web + Mobile Sync</div>
+                    </div>
+                    <i class="fa-solid fa-file-lines fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Total Luas Dikerjakan</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--primary-green);">@totalLuas.ToString("N2") <span style="font-size:12px;color:var(--text-light);">Ha</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Akumulasi sesuai filter</div>
+                    </div>
+                    <i class="fa-solid fa-seedling fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Total Manpower</div>
+                        <div class="fw-bold" style="font-size:22px;">@totalPekerja.ToString("N0") <span style="font-size:12px;color:var(--text-light);">Org</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Tenaga kerja lapangan</div>
+                    </div>
+                    <i class="fa-solid fa-users fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Menunggu Verifikasi SPV</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--warning-yellow);">@pendingCount <span style="font-size:12px;color:var(--text-light);">Antrean</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Notifikasi terkirim ke SPV</div>
+                    </div>
+                    <i class="fa-solid fa-bell fa-2x" style="color:rgba(245,158,11,0.25);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- DATATABLE PROGRES REVEGETASI (SB ADMIN 2) -->
+    <div class="sb-card">
+        <div class="sb-card-header">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h6 class="sb-card-title">Log Progres Penanaman &amp; Pemeliharaan</h6>
+                <div class="pill-toggle" style="margin-left:6px;">
+                    <a asp-action="RevegetasiProgress" asp-route-tahap="" class="pill-toggle-btn @(activeTahap == "" ? "active" : "")">Semua</a>
+                    <a asp-action="RevegetasiProgress" asp-route-tahap="P0" class="pill-toggle-btn @(activeTahap == "P0" ? "active" : "")">Penanaman Baru (P0)</a>
+                    <a asp-action="RevegetasiProgress" asp-route-tahap="P1P2" class="pill-toggle-btn @(activeTahap == "P1P2" ? "active" : "")">Pemeliharaan (P1/P2)</a>
+                </div>
+            </div>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);">
+                    Tampil: <b id="rev-visible-count">@totalLaporan</b> Laporan
+                </span>
+                <span class="badge-pill" style="background:var(--primary-green);color:#fff;">
+                    Total Luas: <b id="rev-sum-luas">@totalLuas.ToString("N2")</b> Ha
+                </span>
+            </div>
+        </div>
+
+        <div class="sb-card-body">
+            <form method="get" class="filter-bar mb-3 pb-3" style="border-bottom:1px solid var(--border-color);">
+                <input type="hidden" name="tahap" value="@activeTahap" />
+                <div class="filter-field">
+                    <label>Week</label>
+                    <input type="number" name="week" value="@ViewBag.SelectedWeek" placeholder="Semua" style="min-width:80px;width:80px !important;" />
+                </div>
+                <div class="filter-field">
+                    <label>Month</label>
+                    <select id="rev-month-filter" onchange="filterRevegClient()">
+                        <option value="">Semua Bulan</option>
+                        @for (int m = 1; m <= 12; m++)
+                        {
+                            <option value="@(new DateTime(2026, m, 1).ToString("MMM"))">@(new DateTime(2026, m, 1).ToString("MMM yyyy"))</option>
+                        }
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label>Pit</label>
+                    <select name="pit">
+                        <option value="">Semua Pit</option>
+                        @foreach (var p in pits)
+                        {
+                            <option value="@p.Code" selected="@(ViewBag.SelectedPit?.ToString() == p.Code)">@p.Code</option>
+                        }
+                    </select>
+                </div>
+                <div class="filter-field" style="flex:1;min-width:170px;">
+                    <label>Cari Sub Area / Spesies / SPV</label>
+                    <input type="text" id="rev-subarea-filter" onkeyup="filterRevegClient()" placeholder="Contoh: IPD T2, WD 06, Akasia..." style="width:100% !important;" />
+                </div>
+                <div class="filter-field">
+                    <label>Status</label>
+                    <select name="status">
+                        <option value="">Semua Status</option>
+                        <option value="PENDING_VERIFICATION" selected="@(ViewBag.SelectedStatus?.ToString() == "PENDING_VERIFICATION")">Pending SPV</option>
+                        <option value="VERIFIED_SPV" selected="@(ViewBag.SelectedStatus?.ToString() == "VERIFIED_SPV")">Verified SPV</option>
+                        <option value="APPROVED" selected="@(ViewBag.SelectedStatus?.ToString() == "APPROVED")">Approved</option>
+                        <option value="DRAFT" selected="@(ViewBag.SelectedStatus?.ToString() == "DRAFT")">Draft</option>
+                        <option value="REJECTED" selected="@(ViewBag.SelectedStatus?.ToString() == "REJECTED")">Rejected</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Filter</button>
+                <a asp-action="RevegetasiProgress" asp-route-tahap="@activeTahap" class="btn btn-outline">Reset</a>
+            </form>
+
+            <div class="table-wrapper" style="overflow-x:auto;">
+                <table class="custom-table data-table" id="reveg-datatable">
+                    <thead>
+                        <tr>
+                            <th>No. Dokumen</th>
+                            <th>Tanggal</th>
+                            <th>Tahap</th>
+                            <th>Pit / Lokasi STL</th>
+                            <th>Pelaksana &amp; Crew</th>
+                            <th>Jenis Pekerjaan</th>
+                            <th style="text-align:right;">Luas (Ha)</th>
+                            <th>Rincian Spesies</th>
+                            <th>SPV Tujuan</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reveg-tbody">
+                        @if (!Model.Any())
+                        {
+                            <tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text-muted);">Belum ada laporan revegetasi harian pada filter ini. Input dari Mobile atau tombol di atas akan langsung tampil di sini.</td></tr>
+                        }
+                        @foreach (var r in Model)
+                        {
+                            var badgeColor = r.StatusApproval == "APPROVED" ? "#059669" : (r.StatusApproval == "REJECTED" ? "#DC2626" : (r.StatusApproval == "VERIFIED_SPV" ? "#0284C7" : (r.StatusApproval == "DRAFT" ? "#64748B" : "#D97706")));
+                            <tr data-luas="@r.LuasDikerjakanHa.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                <td style="font-family:monospace;font-weight:700;">@r.NoDokumen</td>
+                                <td>@r.Tanggal.ToString("dd MMM yyyy") (W@(r.WeekNo))</td>
+                                <td><span class="badge gray">@r.TahapPemeliharaan</span></td>
+                                <td>
+                                    <b>@r.Pit &bull; @r.Area</b><br />
+                                    <span style="font-size:11.5px;color:var(--text-light);">@r.SubArea (STL: @r.LuasStlHa.ToString("N2") Ha)</span>
+                                </td>
+                                <td>
+                                    <b>@r.Pelaksana</b><br />
+                                    <span style="font-size:11.5px;color:var(--text-light);">@r.Crew (@r.JumlahPekerja org &bull; @r.JamKerja jam)</span>
+                                </td>
+                                <td>@r.JenisPekerjaan</td>
+                                <td style="text-align:right;font-weight:800;color:var(--primary-green);">@r.LuasDikerjakanHa.ToString("N2")</td>
+                                <td style="font-size:12px;">@r.RingkasanSpesies</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(r.SpvNama) && r.SpvNama != "-")
+                                    {
+                                        <span style="font-size:12px;font-weight:600;"><i class="fa-solid fa-user-check" style="color:var(--primary-green);"></i> @r.SpvNama</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:var(--text-muted);">-</span>
+                                    }
+                                </td>
+                                <td><span class="badge-pill" style="background:@badgeColor;">@r.StatusApproval</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                    @if (Model.Any())
+                    {
+                        <tfoot>
+                            <tr style="background:var(--bg-gray);font-weight:800;border-top:2px solid var(--border-color);">
+                                <td colspan="6">TOTAL LAPORAN TAMPIL (<span id="rev-tfoot-count">@totalLaporan</span> Dokumen)</td>
+                                <td style="text-align:right;color:var(--primary-green);" id="rev-tfoot-luas">@totalLuas.ToString("N2")</td>
+                                <td colspan="3"></td>
+                            </tr>
+                        </tfoot>
+                    }
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL INPUT REVEGETASI (P0/P1/P2) - SYNC MOBILE -->
+<div id="modal-reveg" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
+    <div class="sb-card" style="width:100%;max-width:780px;max-height:92vh;overflow-y:auto;">
+        <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
+            <h6 style="margin:0;font-size:15px;font-weight:800;color:#fff;">
+                <i class="fa-solid fa-mobile-screen-button me-1"></i> Input Revegetasi (P0 / P1 / P2) — Sync Mobile
+            </h6>
+            <button type="button" onclick="closeRevegModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
+        </div>
+
+        <form asp-action="CreateRevegetasiHarian" method="post" class="monstera-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="rev-submit-mode" name="submitMode" value="SUBMIT" />
+            <input type="hidden" id="rev-crew-names" name="crew" value="Crew 1" />
+            <input type="hidden" id="rev-crew-niks" name="crewNiks" value="" />
+
+            <div class="sb-card-body">
+
+                <!-- SECTION A: WAKTU & LOKASI STL -->
+                <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="section-badge">A</span>
+                        <span class="fw-bold" style="font-size:14px;">Waktu &amp; Lokasi Lahan Siap Tanam (STL)</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label>Tanggal *</label>
+                            <input type="date" id="mrev-tanggal" name="tanggal" value="@DateTime.Today.ToString("yyyy-MM-dd")" onchange="updateRevegWeek()" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label>Week (Auto)</label>
+                            <input type="text" id="mrev-week" value="W@(System.Globalization.ISOWeek.GetWeekOfYear(DateTime.Today)) • @DateTime.Today.Year" readonly style="font-weight:700;color:var(--primary-green);" />
+                        </div>
+                        <div class="col-md-4">
+                            <label>Tahap *</label>
+                            <select name="tahapPemeliharaan">
+                                <option value="P0" selected="@(activeTahap != "P1P2")">P0 - Penanaman Baru</option>
+                                <option value="P1" selected="@(activeTahap == "P1P2")">P1 - Pemeliharaan Thn 1</option>
+                                <option value="P2">P2 - Pemeliharaan Thn 2</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label>Pit</label>
+                            <select id="mrev-pit" onchange="filterRevegLokasiByPit()">
+                                <option value="">Semua Pit</option>
+                                @foreach (var p in pits)
+                                {
+                                    <option value="@p.Code">Pit @p.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label>Area / Sub-Area / Blok STL *</label>
+                            <select id="mrev-lokasi" name="lokasiId" required>
+                                @foreach (var l in lokasiList)
+                                {
+                                    <option value="@l.Id" data-pit="@l.Code">@l.Code &bull; @l.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION B: PERUSAHAAN & PENANGGUNG JAWAB LAPANGAN -->
+                <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="section-badge" style="background:var(--info-blue);">B</span>
+                        <span class="fw-bold" style="font-size:14px;">Perusahaan &amp; Penanggung Jawab Lapangan</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-12" style="position:relative;">
+                            <label>Perusahaan Pelaksana *</label>
+                            <input type="text" id="mrev-perusahaan" name="perusahaan" autocomplete="off" placeholder="Ketik untuk pilih perusahaan..." oninput="searchRevCompany(this.value)" onfocus="searchRevCompany(this.value)" required />
+                            <div id="mrev-perusahaan-dd" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:180px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                        </div>
+                        <div class="col-12" style="position:relative;">
+                            <label>Tambah Penanggung Jawab Lapangan (Bisa &gt; 1 Orang)</label>
+                            <input type="text" id="mrev-pic-search" autocomplete="off" placeholder="Ketik untuk pilih karyawan (NIK / Nama)..." oninput="searchRevEmployee('pic', this.value)" onfocus="searchRevEmployee('pic', this.value)" />
+                            <div id="mrev-pic-dd" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:180px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                            <div id="mrev-pic-chips" class="d-flex flex-wrap gap-1 mt-2"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label>Jumlah Pekerja</label>
+                            <input type="number" id="mrev-jml-pekerja" name="jumlahPekerja" min="0" value="1" />
+                        </div>
+                        <div class="col-md-6">
+                            <label>Jam Kerja</label>
+                            <input type="number" step="0.5" name="jamKerja" value="8.0" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECTION C: DETAIL PEKERJAAN & SPESIES -->
+                <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="section-badge">C</span>
+                            <span class="fw-bold" style="font-size:14px;">Detail Pekerjaan &amp; Spesies</span>
+                        </div>
+                        <div class="pill-toggle">
+                            <button type="button" class="pill-toggle-btn active" onclick="filterSpeciesCategory('', this)">Semua</button>
+                            <button type="button" class="pill-toggle-btn" onclick="filterSpeciesCategory('Pionir', this)">Pionir</button>
+                            <button type="button" class="pill-toggle-btn" onclick="filterSpeciesCategory('Primer', this)">Primer</button>
+                            <button type="button" class="pill-toggle-btn" onclick="filterSpeciesCategory('Fruits', this)">Fruits</button>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-8">
+                            <label>Jenis Pekerjaan *</label>
+                            <select name="pekerjaanId" required>
+                                @foreach (var j in pekerjaanList)
+                                {
+                                    <option value="@j.Id">@j.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label>Luas Pekerjaan (Ha) *</label>
+                            <input type="number" step="0.01" name="luasDikerjakanHa" placeholder="Contoh: 0.93" required />
+                        </div>
+                    </div>
+
+                    <div id="mrev-species-rows" class="d-flex flex-column gap-2">
+                        <div class="row g-2 align-items-end mrev-sp-row">
+                            <div class="col-8">
+                                <label>Spesies #1</label>
+                                <select name="spesiesIds" class="mrev-sp-select">
+                                    <option value="0">-- Pilih Spesies --</option>
+                                    @foreach (var s in spesiesList)
+                                    {
+                                        <option value="@s.Id" data-kat="@s.Extra">@s.Name (@s.Extra)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-4">
+                                <label>Jumlah (Btg)</label>
+                                <input type="number" name="jumlahBibits" min="0" placeholder="Btg" />
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="addRevegSpeciesRow()" class="btn btn-outline mt-2" style="padding:5px 12px;font-size:12px;color:var(--primary-green);border-color:var(--primary-green);">
+                        <i class="fa-solid fa-circle-plus"></i> Tambah Baris Spesies
+                    </button>
+                </div>
+
+                <!-- SECTION D: ATASAN / PENYETUJU (APPROVAL) -->
+                <div class="p-3" style="border:1px solid rgba(245,158,11,0.35);border-radius:12px;background:rgba(245,158,11,0.05);position:relative;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="section-badge" style="background:#D97706;">D</span>
+                            <span class="fw-bold" style="font-size:14px;">Atasan / Penyetuju (Approval)</span>
+                        </div>
+                        <span style="font-size:11px;color:#B45309;font-weight:600;">
+                            <i class="fa-solid fa-bell"></i> Notifikasi Mobile SPV (PT INDEXIM COALINDO &bull; ENVIRONMENTAL)
+                        </span>
+                    </div>
+                    <input type="hidden" id="mrev-spv-nik" name="spvNik" />
+                    <input type="hidden" id="mrev-spv-nama" name="spvNama" />
+                    <label>Pilih Atasan / Penyetuju untuk Notifikasi &amp; Approval *</label>
+                    <input type="text" id="mrev-spv-input" autocomplete="off" placeholder="Ketik nama atau NIK SPV Environmental..." oninput="searchRevEmployee('spv', this.value)" onfocus="searchRevEmployee('spv', this.value)" required />
+                    <div id="mrev-spv-dd" style="display:none;position:absolute;left:16px;right:16px;z-index:25;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:180px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
+                    <div id="mrev-spv-info" style="display:none;margin-top:6px;font-size:11.5px;color:var(--primary-green);font-weight:700;"></div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4 pt-3" style="border-top:1px solid var(--border-color);">
+                    <button type="button" onclick="closeRevegModal()" class="btn btn-outline">Batal</button>
+                    <button type="submit" onclick="document.getElementById('rev-submit-mode').value='DRAFT'" class="btn btn-outline">Simpan Draft</button>
+                    <button type="submit" onclick="document.getElementById('rev-submit-mode').value='SUBMIT'" class="btn btn-primary">
+                        <i class="fa-solid fa-paper-plane"></i> Ajukan ke SPV
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openRevegModal() {
+            document.getElementById('modal-reveg').style.display = 'flex';
+        }
+        function closeRevegModal() {
+            document.getElementById('modal-reveg').style.display = 'none';
+        }
+
+        function updateRevegWeek() {
+            const val = document.getElementById('mrev-tanggal').value;
+            if (!val) return;
+            const d = new Date(val);
+            const start = new Date(d.getFullYear(), 0, 1);
+            const days = Math.floor((d - start) / (24 * 60 * 60 * 1000));
+            const wk = Math.ceil((days + start.getDay() + 1) / 7);
+            document.getElementById('mrev-week').value = `W${wk} • ${d.getFullYear()}`;
+        }
+
+        function filterRevegLokasiByPit() {
+            const pit = document.getElementById('mrev-pit').value;
+            const sel = document.getElementById('mrev-lokasi');
+            let firstVisible = null;
+            Array.from(sel.options).forEach(opt => {
+                const show = !pit || opt.dataset.pit === pit;
+                opt.style.display = show ? '' : 'none';
+                if (show && !firstVisible) firstVisible = opt.value;
+            });
+            if (firstVisible) sel.value = firstVisible;
+        }
+
+        let revCompTimer = null;
+        function searchRevCompany(q) {
+            clearTimeout(revCompTimer);
+            revCompTimer = setTimeout(() => {
+                fetch(`/Monstera/SearchPerusahaan?q=${encodeURIComponent(q || '')}`)
+                    .then(r => r.json())
+                    .then(list => {
+                        const dd = document.getElementById('mrev-perusahaan-dd');
+                        dd.innerHTML = '';
+                        if (!list.length) { dd.style.display = 'none'; return; }
+                        list.forEach(c => {
+                            const div = document.createElement('div');
+                            div.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:12.5px;border-bottom:1px solid var(--border-color);';
+                            div.textContent = c;
+                            div.onclick = () => { document.getElementById('mrev-perusahaan').value = c; dd.style.display = 'none'; };
+                            dd.appendChild(div);
+                        });
+                        dd.style.display = 'block';
+                    });
+            }, 180);
+        }
+
+        let selectedPics = [];
+        function renderPicChips() {
+            const wrap = document.getElementById('mrev-pic-chips');
+            wrap.innerHTML = '';
+            selectedPics.forEach((p, idx) => {
+                const chip = document.createElement('span');
+                chip.className = 'badge-pill';
+                chip.style.cssText = 'background:rgba(16,185,129,0.12);color:var(--primary-green);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;';
+                chip.innerHTML = `${p.nama} (${p.nik}) <button type="button" style="border:none;background:none;color:#DC2626;cursor:pointer;font-weight:800;padding:0;" onclick="removePicChip(${idx})">&times;</button>`;
+                wrap.appendChild(chip);
+            });
+            document.getElementById('rev-crew-names').value = selectedPics.length ? selectedPics.map(x => x.nama).join(', ') : 'Crew 1';
+            document.getElementById('rev-crew-niks').value = selectedPics.map(x => x.nik).join(',');
+            if (selectedPics.length > 0) {
+                document.getElementById('mrev-jml-pekerja').value = selectedPics.length;
+            }
+        }
+        function removePicChip(idx) {
+            selectedPics.splice(idx, 1);
+            renderPicChips();
+        }
+
+        let revEmpTimers = {};
+        function searchRevEmployee(target, q) {
+            clearTimeout(revEmpTimers[target]);
+            revEmpTimers[target] = setTimeout(() => {
+                const comp = target === 'pic' ? (document.getElementById('mrev-perusahaan').value || '') : '';
+                const spvParam = target === 'spv' ? '&onlySpvEnv=true' : '';
+                fetch(`/Monstera/SearchKaryawan?q=${encodeURIComponent(q || '')}&perusahaan=${encodeURIComponent(comp)}${spvParam}`)
+                    .then(r => r.json())
+                    .then(list => {
+                        const dd = document.getElementById(target === 'pic' ? 'mrev-pic-dd' : 'mrev-spv-dd');
+                        dd.innerHTML = '';
+                        if (!list.length) { dd.style.display = 'none'; return; }
+                        list.forEach(emp => {
+                            const div = document.createElement('div');
+                            div.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border-color);';
+                            div.innerHTML = `<b>${emp.nama}</b> <span style="color:var(--text-light);">(${emp.nik})</span><br/><small style="color:var(--text-light);">${emp.jabatan} &bull; ${emp.perusahaan}</small>`;
+                            div.onclick = () => {
+                                if (target === 'pic') {
+                                    if (!selectedPics.some(x => x.nik === emp.nik)) {
+                                        selectedPics.push({ nik: emp.nik, nama: emp.nama });
+                                        renderPicChips();
+                                    }
+                                    document.getElementById('mrev-pic-search').value = '';
+                                } else {
+                                    document.getElementById('mrev-spv-nik').value = emp.nik;
+                                    document.getElementById('mrev-spv-nama').value = emp.nama;
+                                    document.getElementById('mrev-spv-input').value = `${emp.nama} (${emp.nik})`;
+                                    const info = document.getElementById('mrev-spv-info');
+                                    info.textContent = `✓ Notifikasi Mobile akan dikirim ke SPV: ${emp.nama} (NIK: ${emp.nik})`;
+                                    info.style.display = 'block';
+                                }
+                                dd.style.display = 'none';
+                            };
+                            dd.appendChild(div);
+                        });
+                        dd.style.display = 'block';
+                    });
+            }, 200);
+        }
+
+        function filterSpeciesCategory(kat, btn) {
+            btn.parentElement.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('.mrev-sp-select').forEach(sel => {
+                Array.from(sel.options).forEach(opt => {
+                    if (opt.value === '0') return;
+                    const match = !kat || (opt.dataset.kat || '').toLowerCase().includes(kat.toLowerCase());
+                    opt.style.display = match ? '' : 'none';
+                });
+            });
+        }
+
+        function addRevegSpeciesRow() {
+            const wrap = document.getElementById('mrev-species-rows');
+            const idx = wrap.querySelectorAll('.mrev-sp-row').length + 1;
+            const firstSel = wrap.querySelector('.mrev-sp-select');
+            const row = document.createElement('div');
+            row.className = 'row g-2 align-items-end mrev-sp-row';
+            row.innerHTML = `
+                <div class="col-8">
+                    <label>Spesies #${idx}</label>
+                    <select name="spesiesIds" class="mrev-sp-select">${firstSel.innerHTML}</select>
+                </div>
+                <div class="col-4 d-flex gap-1">
+                    <div style="flex:1;"><label>Jumlah (Btg)</label><input type="number" name="jumlahBibits" min="0" placeholder="Btg" /></div>
+                    <button type="button" onclick="this.closest('.mrev-sp-row').remove()" class="btn btn-outline" style="padding:7px 9px;color:#DC2626;" title="Hapus">&times;</button>
+                </div>
+            `;
+            wrap.appendChild(row);
+        }
+
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('#mrev-perusahaan') && !e.target.closest('#mrev-perusahaan-dd')) document.getElementById('mrev-perusahaan-dd').style.display = 'none';
+            if (!e.target.closest('#mrev-pic-search') && !e.target.closest('#mrev-pic-dd')) document.getElementById('mrev-pic-dd').style.display = 'none';
+            if (!e.target.closest('#mrev-spv-input') && !e.target.closest('#mrev-spv-dd')) document.getElementById('mrev-spv-dd').style.display = 'none';
+        });
+
+        function filterRevegClient() {
+            const monthVal = (document.getElementById('rev-month-filter')?.value || '').toLowerCase();
+            const subVal = (document.getElementById('rev-subarea-filter')?.value || '').toLowerCase();
+            let count = 0, sumLuas = 0;
+
+            document.querySelectorAll('#reveg-tbody tr[data-luas]').forEach(tr => {
+                const txt = tr.innerText.toLowerCase();
+                const okMonth = !monthVal || txt.includes(monthVal);
+                const okSub = !subVal || txt.includes(subVal);
+                const ok = okMonth && okSub;
+                tr.dataset.sbFilterHidden = ok ? '0' : '1';
+                if (ok) {
+                    count++;
+                    sumLuas += parseFloat(tr.dataset.luas || '0');
+                }
+            });
+
+            document.getElementById('rev-visible-count').textContent = count;
+            document.getElementById('rev-sum-luas').textContent = sumLuas.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const tc = document.getElementById('rev-tfoot-count');
+            const tl = document.getElementById('rev-tfoot-luas');
+            if (tc) tc.textContent = count;
+            if (tl) tl.textContent = sumLuas.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            window.refreshSbPagination('#reveg-datatable', true);
+        }
+
+        function exportRevegCsv() {
+            const rows = Array.from(document.querySelectorAll('#reveg-tbody tr[data-luas]')).filter(r => r.dataset.sbFilterHidden !== '1');
+            let csv = 'No Dokumen,Tanggal,Tahap,Pit/Lokasi,Pelaksana/Crew,Jenis Pekerjaan,Luas (Ha),Spesies,SPV,Status\n';
+            rows.forEach(r => {
+                const cols = Array.from(r.children).map(td => `"${td.innerText.replace(/"/g, '""').replace(/\n/g, ' ').trim()}"`);
+                csv += cols.join(',') + '\n';
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Progres_Revegetasi_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+}

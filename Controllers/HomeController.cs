@@ -96,6 +96,45 @@ namespace Nursari.Controllers
             }
             model.BlockSurvivals = model.BlockSurvivals.OrderByDescending(b => b.Rate).Take(5).ToList();
 
+            // 4. Live Monstera & Mobile Sync Summary
+            var sync = new MonsteraSyncSummary();
+            try
+            {
+                var connStr = _context.Database.GetConnectionString();
+                if (!string.IsNullOrWhiteSpace(connStr))
+                {
+                    await using var sqlConn = new Microsoft.Data.SqlClient.SqlConnection(connStr);
+                    await sqlConn.OpenAsync();
+                    await using var cmd = new Microsoft.Data.SqlClient.SqlCommand(@"
+                        SELECT
+                            (SELECT COUNT(*) FROM dbo.tbl_t_revegetasi_harian WHERE ISNULL(status_approval,'PENDING_VERIFICATION') IN ('PENDING_VERIFICATION','VERIFIED_SPV','APPROVED_L1')),
+                            (SELECT COUNT(*) FROM dbo.tbl_t_nursery_harian WHERE ISNULL(status_approval,'PENDING_VERIFICATION') IN ('PENDING_VERIFICATION','VERIFIED_SPV','APPROVED_L1')),
+                            (SELECT COUNT(*) FROM dbo.tbl_t_permintaan_bibit WHERE ISNULL(status_approval,'PENDING_SPV') IN ('PENDING_SPV','MENUNGGU_PENYIAPAN','SIAP_DIAMBIL')),
+                            (SELECT COUNT(*) FROM dbo.tbl_t_permintaan_bibit),
+                            (SELECT ISNULL(SUM(luas_final_ha),0) FROM dbo.tbl_t_realisasi_reklamasi_ba),
+                            (SELECT ISNULL(SUM(luas_dikerjakan_ha),0) FROM dbo.tbl_t_revegetasi_harian WHERE ISNULL(status_approval,'') <> 'REJECTED'),
+                            (SELECT COUNT(*) FROM dbo.tbl_t_revegetasi_harian),
+                            (SELECT COUNT(*) FROM dbo.tbl_t_nursery_harian);", sqlConn);
+                    await using var rdr = await cmd.ExecuteReaderAsync();
+                    if (await rdr.ReadAsync())
+                    {
+                        sync.PendingRevegetasi = rdr.GetInt32(0);
+                        sync.PendingNursery = rdr.GetInt32(1);
+                        sync.PendingBibitRequests = rdr.GetInt32(2);
+                        sync.TotalBibitRequests = rdr.GetInt32(3);
+                        sync.TotalStlBaHa = rdr.GetDecimal(4);
+                        sync.TotalRevegHa = rdr.GetDecimal(5);
+                        sync.TotalRevegRecords = rdr.GetInt32(6);
+                        sync.TotalNurseryRecords = rdr.GetInt32(7);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed loading MonsteraSyncSummary");
+            }
+            ViewBag.MonsteraSync = sync;
+
             return View(model);
         }
 
@@ -143,23 +182,31 @@ namespace Nursari.Controllers
                 .OrderByDescending(i => i.DateReceived)
                 .ToListAsync();
 
-            var seedlingTypes = await _context.SeedlingTypes.ToDictionaryAsync(t => t.Id, t => t.Name);
-            var suppliers = await _context.Suppliers.ToDictionaryAsync(s => s.Id, s => s.Name);
-            var areas = await _context.NurseryAreas.ToDictionaryAsync(a => a.Id, a => a.Name);
+            var seedlingTypeEntities = await _context.SeedlingTypes.OrderBy(t => t.Name).ToListAsync();
+            var supplierEntities = await _context.Suppliers.OrderBy(s => s.Name).ToListAsync();
+            var areaEntities = await _context.NurseryAreas.OrderBy(a => a.Name).ToListAsync();
+
+            var seedlingTypes = seedlingTypeEntities.ToDictionary(t => t.Id, t => t.Name);
+            var suppliers = supplierEntities.ToDictionary(s => s.Id, s => s.Name);
+            var areas = areaEntities.ToDictionary(a => a.Id, a => a.Name);
+
+            ViewBag.SeedlingTypes = seedlingTypeEntities;
+            ViewBag.Suppliers = supplierEntities;
+            ViewBag.NurseryAreas = areaEntities;
 
             var model = inventories.Select(i => new InventoryItemViewModel
             {
                 Id = i.Id,
                 BatchNumber = i.BatchNumber,
                 SeedlingTypeName = seedlingTypes.TryGetValue(i.SeedlingTypeId, out var tName) ? tName : "Unknown",
-                SupplierName = suppliers.TryGetValue(i.SupplierId, out var sName) ? sName : "Unknown",
-                DateReceived = i.DateReceived,
+                SupplierName = i.SupplierId != null && suppliers.TryGetValue(i.SupplierId, out var sName) ? sName : "Unknown",
+                DateReceived = i.DateReceived ?? "",
                 Quantity = i.Quantity,
                 CurrentQuantity = i.CurrentQuantity,
                 Age = i.Age,
                 Height = i.Height,
-                NurseryAreaName = areas.TryGetValue(i.NurseryAreaId, out var aName) ? aName : "Unknown",
-                Status = i.Status
+                NurseryAreaName = i.NurseryAreaId != null && areas.TryGetValue(i.NurseryAreaId, out var aName) ? aName : "Unknown",
+                Status = i.Status ?? "Active"
             }).ToList();
 
             return View(model);
@@ -195,7 +242,7 @@ namespace Nursari.Controllers
             {
                 Id = Guid.NewGuid().ToString("N"),
                 TransactionNumber = "TRX-REC-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"),
-                Date = model.DateReceived,
+                Date = model.DateReceived ?? DateTime.Now.ToString("yyyy-MM-dd"),
                 Batch = model.BatchNumber,
                 Type = "Receipt",
                 QtyIn = model.Quantity,
@@ -239,7 +286,7 @@ namespace Nursari.Controllers
                 Code = p.Code,
                 Name = p.Name,
                 Capacity = p.Capacity,
-                Location = p.Location,
+                Location = p.Location ?? "",
                 CurrentCount = inventories.Where(i => i.NurseryAreaId == p.Id).Sum(i => i.CurrentQuantity)
             }).ToList();
 

@@ -1,0 +1,555 @@
+@model List<Nursari.Models.EvaluasiPupRow>
+@{
+    ViewData["Title"] = "Evaluasi PUP";
+    var lokasiList = ViewBag.LokasiList as List<Nursari.Models.MasterItemDto> ?? new();
+    var avgSr = Model.Any() ? Model.Average(x => x.SurvivalRatePct) : 0m;
+    var avgKerapatan = Model.Any() ? (int)Model.Average(x => x.KerapatanBtgHa) : 0;
+    var okCount = Model.Count(x => x.SurvivalRatePct >= 80 && x.KerapatanBtgHa >= 625);
+    var firstPlot = Model.FirstOrDefault();
+    var bestPlot = Model.OrderByDescending(x => x.SurvivalRatePct).FirstOrDefault();
+    var alertPlot = Model.Where(x => x.SurvivalRatePct < 80).OrderBy(x => x.SurvivalRatePct).FirstOrDefault();
+}
+
+<div class="container-fluid px-0">
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="sb-card sb-border-left-success mb-3" style="background:#ECFDF5;border-color:#A7F3D0;">
+            <div class="sb-card-body py-2 px-3" style="color:#065F46;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-circle-check me-1"></i> @TempData["Success"]
+            </div>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="sb-card sb-border-left-danger mb-3" style="background:#FEF2F2;border-color:#FECACA;">
+            <div class="sb-card-body py-2 px-3" style="color:#991B1B;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i> @TempData["Error"]
+            </div>
+        </div>
+    }
+
+    <!-- SB ADMIN 2 PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <div class="sb-text-xs" style="color:var(--primary-green);">REKLAMASI REVEGETATION &bull; PERMANENT SAMPLE PLOT</div>
+            <h1 class="h3 mb-1 fw-bold" style="font-size:22px;color:var(--text-main);">Evaluasi Petak Ukur Permanen (PUP)</h1>
+            <p class="mb-0" style="font-size:13px;color:var(--text-light);">
+                Analisis pertumbuhan tegakan (T0–T3), peta grid 20&times;20m (0,04 Ha), &amp; validasi silang NDVI — Target: SR &ge; 80%, N &ge; 625 Btg/Ha.
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" onclick="exportPupCsv()" class="btn btn-outline">
+                <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+            <button type="button" onclick="openCreatePupModal()" class="btn btn-primary">
+                <i class="fa-solid fa-plus"></i> Input Audit Plot PUP
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 SB ADMIN 2 KPI CARDS -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Total Plot PUP Aktif</div>
+                        <div class="fw-bold" style="font-size:24px;">@Model.Count <span style="font-size:12px;color:var(--text-light);">Plot</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Plot 20&times;20m (0,04 Ha)</div>
+                    </div>
+                    <i class="fa-solid fa-border-all fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Rata-rata Survival Rate</div>
+                        <div class="fw-bold" style="font-size:24px;color:@(avgSr >= 80 ? "var(--primary-green)" : "var(--warning-yellow)");">@avgSr.ToString("N1")%</div>
+                        <div style="font-size:11px;color:var(--text-light);">Target standar audit &ge; 80%</div>
+                    </div>
+                    <i class="fa-solid fa-heart-pulse fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Rata-rata Kerapatan</div>
+                        <div class="fw-bold" style="font-size:24px;">@avgKerapatan <span style="font-size:12px;color:var(--text-light);">Btg/Ha</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Standar minimal 625 Btg/Ha</div>
+                    </div>
+                    <i class="fa-solid fa-tree fa-2x" style="color:rgba(245,158,11,0.25);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Memenuhi Standar Audit</div>
+                        <div class="fw-bold" style="font-size:24px;color:var(--primary-green);">@okCount / @Model.Count</div>
+                        <div style="font-size:11px;color:var(--text-light);">SR &ge; 80% &amp; N &ge; 625 Btg/Ha</div>
+                    </div>
+                    <i class="fa-solid fa-circle-check fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MIDDLE ROW: KURVA RIAP T0-T3 + PERFORMA SPESIES & VALIDASI SILANG -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-6 col-lg-6">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Kurva Riap Pertumbuhan Tegakan (T0 – T3)</h6>
+                    <div class="pill-toggle">
+                        <button type="button" class="pill-toggle-btn active" onclick="switchPupChart('height', this)">Tinggi (m)</button>
+                        <button type="button" class="pill-toggle-btn" onclick="switchPupChart('dbh', this)">DBH (cm)</button>
+                    </div>
+                </div>
+                <div class="sb-card-body">
+                    <div style="height:230px;"><canvas id="pup-growth-chart"></canvas></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-6 col-lg-6">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Performa Spesies &amp; Validasi Silang NDVI</h6>
+                </div>
+                <div class="sb-card-body d-flex flex-column justify-content-between gap-2">
+                    <div class="d-flex flex-column gap-2">
+                        <div>
+                            <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span><b>Sengon Laut</b> (Pionir)</span><span><b>91% SR</b> &bull; 2,4 m/thn</span></div>
+                            <div class="progress-bar-track" style="height:7px;"><div class="progress-bar-fill" style="width:91%;"></div></div>
+                        </div>
+                        <div>
+                            <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span><b>Johar</b> (Pionir)</span><span><b>88% SR</b> &bull; 1,9 m/thn</span></div>
+                            <div class="progress-bar-track" style="height:7px;"><div class="progress-bar-fill" style="width:88%;"></div></div>
+                        </div>
+                        <div>
+                            <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span><b>Trembesi</b> (Pionir)</span><span><b>85% SR</b> &bull; 1,7 m/thn</span></div>
+                            <div class="progress-bar-track" style="height:7px;"><div class="progress-bar-fill" style="width:85%;"></div></div>
+                        </div>
+                        <div>
+                            <div class="d-flex justify-content-between mb-1" style="font-size:12px;"><span><b>Ketapang</b> (Primer/Lokal)</span><span><b>83% SR</b> &bull; 1,5 m/thn</span></div>
+                            <div class="progress-bar-track" style="height:7px;"><div class="progress-bar-fill" style="width:83%;background:#3B82F6;"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mt-1">
+                        <div class="col-6">
+                            <div class="p-2" style="border-radius:8px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.25);font-size:11.5px;">
+                                <b>@(bestPlot?.KodePup ?? "Blok T2-R15")</b> <span style="color:var(--primary-green);font-weight:700;">&check; Valid Sehat</span><br />
+                                SR @((bestPlot?.SurvivalRatePct ?? 92m).ToString("N1"))% &amp; NDVI @((bestPlot?.NdviScore ?? 0.68m).ToString("N2"))
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2" style="border-radius:8px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);font-size:11.5px;">
+                                <b>@(alertPlot?.KodePup ?? "Blok T3-WD6")</b> <span style="color:#D97706;font-weight:700;">&#9888; Perlu Sulam</span><br />
+                                SR @((alertPlot?.SurvivalRatePct ?? 68m).ToString("N1"))% &amp; NDVI @((alertPlot?.NdviScore ?? 0.61m).ToString("N2"))
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM SPLIT: REKAP EVALUASI PUP (CRUD) + DETAIL GRID 20x20M -->
+    <div class="row g-3 align-items-start">
+        <div class="col-xl-7 col-lg-7">
+            <div class="sb-card">
+                <div class="sb-card-header">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h6 class="sb-card-title">Rekap Evaluasi per Plot PUP</h6>
+                        <div class="pill-toggle" style="margin-left:4px;">
+                            <button type="button" class="pill-toggle-btn active" onclick="filterPupStatus('all', this)">Semua</button>
+                            <button type="button" class="pill-toggle-btn" onclick="filterPupStatus('ok', this)">Memenuhi</button>
+                            <button type="button" class="pill-toggle-btn" onclick="filterPupStatus('alert', this)">Perlu Sulam</button>
+                        </div>
+                    </div>
+                    <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);"><b id="pup-visible-count">@Model.Count</b> Plot</span>
+                </div>
+                <div class="sb-card-body">
+                    <div class="mb-3">
+                        <input type="text" id="pup-search" placeholder="Cari kode PUP, pit, lokasi, atau rekomendasi..." oninput="applyPupFilter()" style="width:100%;padding:7px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;" />
+                    </div>
+                    <div class="table-wrapper" style="overflow-x:auto;">
+                        <table class="custom-table data-table" id="pup-datatable">
+                            <thead>
+                                <tr>
+                                    <th>Kode PUP</th>
+                                    <th>Pit / Lokasi</th>
+                                    <th>Thn</th>
+                                    <th style="text-align:right;">SR (%)</th>
+                                    <th style="text-align:right;">Kerapatan</th>
+                                    <th style="text-align:right;">NDVI</th>
+                                    <th style="text-align:center;">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pup-tbody">
+                                @if (!Model.Any())
+                                {
+                                    <tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-muted);">Belum ada data plot PUP. Klik <b>Input Audit Plot PUP</b> untuk menambahkan.</td></tr>
+                                }
+                                @foreach (var p in Model)
+                                {
+                                    var ok = p.SurvivalRatePct >= 80 && p.KerapatanBtgHa >= 625;
+                                    <tr class="queue-row @(p == firstPlot ? "selected" : "")"
+                                        data-audit="@(ok ? "ok" : "alert")"
+                                        onclick="selectPupPlot(this, '@p.KodePup', '@p.Pit • @p.Lokasi.Replace("'", "\\'")', '@p.CanopyPct.ToString("N0")%', '@p.LccCoverPct.ToString("N0")%', @p.SurvivalRatePct.ToString(System.Globalization.CultureInfo.InvariantCulture), @p.KerapatanBtgHa, '@p.TinggiRataM.ToString("N1") m', '@p.DbHRataCm.ToString("N1") cm', '@p.NdviScore.ToString("N2")', '@p.RekomendasiSistem.Replace("'", "\\'")')">
+                                        <td style="font-family:monospace;font-weight:700;">@p.KodePup</td>
+                                        <td>
+                                            <b>@p.Pit</b> &bull; @p.Lokasi<br />
+                                            <span style="font-size:11px;color:var(--text-light);">Tinggi: @p.TinggiRataM.ToString("N1")m &bull; DBH: @p.DbHRataCm.ToString("N1")cm</span>
+                                        </td>
+                                        <td>@p.TahunTanam</td>
+                                        <td style="text-align:right;font-weight:800;color:@(ok ? "#059669" : "#D97706");">@p.SurvivalRatePct.ToString("N1")%</td>
+                                        <td style="text-align:right;">@p.KerapatanBtgHa</td>
+                                        <td style="text-align:right;font-weight:700;">@p.NdviScore.ToString("N2")</td>
+                                        <td style="text-align:center;white-space:nowrap;" onclick="event.stopPropagation();">
+                                            <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:11px;"
+                                                    data-id="@p.PupId"
+                                                    data-kode="@p.KodePup"
+                                                    data-lokid="@p.LokasiId"
+                                                    data-thn="@p.TahunTanam"
+                                                    data-tgl="@p.TanggalAudit.ToString("yyyy-MM-dd")"
+                                                    data-sr="@p.SurvivalRatePct.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                    data-kerapatan="@p.KerapatanBtgHa"
+                                                    data-tinggi="@p.TinggiRataM.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                    data-dbh="@p.DbHRataCm.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                    data-canopy="@p.CanopyPct.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                    data-lcc="@p.LccCoverPct.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                    data-ndvi="@p.NdviScore.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                    onclick="openEditPupModal(this)" title="Edit">
+                                                <i class="fa-solid fa-pen"></i>
+                                            </button>
+                                            <form asp-action="DeleteEvaluasiPup" method="post" style="display:inline;" onsubmit="return confirm('Hapus data Plot PUP @p.KodePup?')">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="pupId" value="@p.PupId" />
+                                                <button type="submit" class="btn btn-outline" style="padding:3px 8px;font-size:11px;color:#DC2626;" title="Hapus">
+                                                    <i class="fa-solid fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT: DETAIL PLOT & PETA GRID 20x20M -->
+        <div class="col-xl-5 col-lg-5">
+            <div class="sb-card inspect-panel">
+                <div class="sb-card-header">
+                    <div>
+                        <div class="sb-text-xs" style="color:var(--text-light);">Detail Plot &amp; Peta Grid 20&times;20m</div>
+                        <h6 id="pup-detail-code" class="sb-card-title" style="font-size:15px;">@(firstPlot?.KodePup ?? "PUP-T2-R15-01")</h6>
+                    </div>
+                    <div class="d-flex gap-3 text-end" style="font-size:11.5px;">
+                        <div>Canopy<br /><b id="pup-detail-canopy" style="font-size:14px;color:var(--primary-green);">@(firstPlot?.CanopyPct.ToString("N0") ?? "64")%</b></div>
+                        <div>LCC<br /><b id="pup-detail-lcc" style="font-size:14px;color:var(--info-blue);">@(firstPlot?.LccCoverPct.ToString("N0") ?? "36")%</b></div>
+                    </div>
+                </div>
+                <div class="sb-card-body">
+                    <div id="pup-detail-loc" class="mb-2" style="font-size:12px;color:var(--text-light);">@(firstPlot != null ? $"{firstPlot.Pit} • {firstPlot.Lokasi}" : "TempuDo 2 • Blok R15")</div>
+
+                    <!-- PLOT METRIC STRIP -->
+                    <div class="row g-2 mb-3 text-center" style="font-size:11.5px;">
+                        <div class="col-3"><div class="p-2" style="background:var(--bg-gray);border-radius:8px;border:1px solid var(--border-color);">SR<br /><b id="pup-detail-sr" style="color:var(--primary-green);">@((firstPlot?.SurvivalRatePct ?? 85m).ToString("N1"))%</b></div></div>
+                        <div class="col-3"><div class="p-2" style="background:var(--bg-gray);border-radius:8px;border:1px solid var(--border-color);">Kerapatan<br /><b id="pup-detail-kerapatan">@(firstPlot?.KerapatanBtgHa ?? 650)</b></div></div>
+                        <div class="col-3"><div class="p-2" style="background:var(--bg-gray);border-radius:8px;border:1px solid var(--border-color);">Tinggi<br /><b id="pup-detail-tinggi">@((firstPlot?.TinggiRataM ?? 2.5m).ToString("N1")) m</b></div></div>
+                        <div class="col-3"><div class="p-2" style="background:var(--bg-gray);border-radius:8px;border:1px solid var(--border-color);">NDVI<br /><b id="pup-detail-ndvi" style="color:var(--info-blue);">@((firstPlot?.NdviScore ?? 0.68m).ToString("N2"))</b></div></div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:11px;color:var(--text-light);">
+                        <span>20m &times; 20m (25 Pohon Sampel)</span>
+                        <span class="fw-bold"><i class="fa-solid fa-compass"></i> Utara &uarr;</span>
+                    </div>
+
+                    <div class="row g-2 align-items-start mb-3">
+                        <div class="col-7">
+                            <div class="pup-grid-5x5" id="pup-tree-grid"></div>
+                            <div class="d-flex gap-2 flex-wrap mt-2" style="font-size:10.5px;color:var(--text-light);">
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10B981;"></span> Sehat</span>
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#F59E0B;"></span> Merana</span>
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#EF4444;"></span> Mati</span>
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#3B82F6;"></span> Sulam</span>
+                            </div>
+                        </div>
+                        <div class="col-5">
+                            <div class="p-2" style="border-radius:10px;background:var(--bg-gray);border:1px solid var(--border-color);">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <b id="tree-tag-title" style="font-size:12.5px;">Tag #01</b>
+                                    <span id="tree-tag-badge" class="badge-pill" style="background:#10B981;font-size:10px;">Sehat</span>
+                                </div>
+                                <div id="tree-tag-species" style="font-size:11.5px;font-weight:600;margin-bottom:6px;">Sengon Laut (Pionir)</div>
+                                <div style="font-size:11.5px;color:var(--text-light);">
+                                    <div>Tinggi: <b id="tree-tag-height" style="color:var(--text-main);">3,6 m</b></div>
+                                    <div>DBH: <b id="tree-tag-dbh" style="color:var(--text-main);">6,1 cm</b></div>
+                                </div>
+                            </div>
+                            <div id="pup-detail-rek" class="mt-2 p-2" style="border-radius:8px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.22);font-size:11px;font-weight:600;color:var(--primary-green);">
+                                @(firstPlot?.RekomendasiSistem ?? "Memenuhi Standar Audit")
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sb-text-xs mb-2" style="color:var(--text-light);">Riwayat Ukur Pohon Sampel (T0 – T2)</div>
+                    <table class="data-table" style="font-size:11.5px;">
+                        <thead><tr><th>Tag</th><th>Spesies</th><th>T0</th><th>T1</th><th>T2</th><th>Status</th></tr></thead>
+                        <tbody>
+                            <tr><td>#01</td><td>Sengon Laut</td><td>0,8 m</td><td>2,2 m</td><td><b>3,9 m</b></td><td><span class="badge-pill" style="background:#10B981;font-size:10px;">Sehat</span></td></tr>
+                            <tr><td>#08</td><td>Trembesi</td><td>0,7 m</td><td>1,9 m</td><td><b>3,3 m</b></td><td><span class="badge-pill" style="background:#10B981;font-size:10px;">Sehat</span></td></tr>
+                            <tr><td>#19</td><td>Mahoni</td><td>0,6 m</td><td>1,4 m</td><td><b>2,5 m</b></td><td><span class="badge-pill" style="background:#10B981;font-size:10px;">Sehat</span></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL INPUT / EDIT AUDIT PLOT PUP -->
+<div id="modal-pup" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
+    <div class="sb-card" style="width:100%;max-width:600px;max-height:92vh;overflow-y:auto;">
+        <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
+            <h6 id="modal-pup-title" style="margin:0;font-size:15px;font-weight:800;color:#fff;">Input Audit Plot PUP</h6>
+            <button type="button" onclick="closePupModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
+        </div>
+
+        <form asp-action="SaveEvaluasiPup" method="post" class="monstera-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="pup-id" name="pupId" value="0" />
+            <div class="sb-card-body">
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label>Kode PUP *</label>
+                        <input type="text" id="pup-kode" name="kodePup" placeholder="PUP-T2-R15-01" required style="font-family:monospace;font-weight:700;" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Lokasi Blok STL *</label>
+                        <select id="pup-lokasi" name="lokasiId" required>
+                            @foreach (var l in lokasiList)
+                            {
+                                <option value="@l.Id">@l.Code &bull; @l.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label>Tahun Tanam</label>
+                        <input type="number" id="pup-thn" name="tahunTanam" value="2026" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Tanggal Audit</label>
+                        <input type="date" id="pup-tgl" name="tanggalAudit" value="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Survival Rate (%)</label>
+                        <input type="number" step="0.1" id="pup-sr" name="survivalRatePct" value="85" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Kerapatan (Btg/Ha)</label>
+                        <input type="number" id="pup-kerapatan" name="kerapatanBtgHa" value="650" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Tinggi Rata-rata (m)</label>
+                        <input type="number" step="0.1" id="pup-tinggi" name="tinggiRataM" value="2.5" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>DBH Rata-rata (cm)</label>
+                        <input type="number" step="0.1" id="pup-dbh" name="dbhRataCm" value="4.2" />
+                    </div>
+                    <div class="col-md-4">
+                        <label>Canopy (%)</label>
+                        <input type="number" step="0.1" id="pup-canopy" name="canopyPct" value="60" />
+                    </div>
+                    <div class="col-md-4">
+                        <label>LCC (%)</label>
+                        <input type="number" step="0.1" id="pup-lcc" name="lccCoverPct" value="40" />
+                    </div>
+                    <div class="col-md-4">
+                        <label>Skor NDVI</label>
+                        <input type="number" step="0.01" id="pup-ndvi" name="ndviScore" value="0.68" />
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4 pt-3" style="border-top:1px solid var(--border-color);">
+                    <button type="button" onclick="closePupModal()" class="btn btn-outline">Batal</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Simpan Data PUP</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let pupChart = null;
+        let activePupStatus = 'all';
+        const treeSpecies = ['Sengon Laut (Pionir)', 'Johar (Pionir)', 'Trembesi (Pionir)', 'Ketapang (Primer)', 'Mahoni (Primer)'];
+
+        function openCreatePupModal() {
+            document.getElementById('modal-pup-title').textContent = 'Input Audit Plot PUP Baru';
+            document.getElementById('pup-id').value = '0';
+            document.getElementById('pup-kode').value = '';
+            document.getElementById('pup-thn').value = '2026';
+            document.getElementById('pup-tgl').value = '@DateTime.Today.ToString("yyyy-MM-dd")';
+            document.getElementById('pup-sr').value = '85';
+            document.getElementById('pup-kerapatan').value = '650';
+            document.getElementById('pup-tinggi').value = '2.5';
+            document.getElementById('pup-dbh').value = '4.2';
+            document.getElementById('pup-canopy').value = '60';
+            document.getElementById('pup-lcc').value = '40';
+            document.getElementById('pup-ndvi').value = '0.68';
+            document.getElementById('modal-pup').style.display = 'flex';
+        }
+
+        function openEditPupModal(btn) {
+            const d = btn.dataset;
+            document.getElementById('modal-pup-title').textContent = 'Edit Audit Plot PUP — ' + d.kode;
+            document.getElementById('pup-id').value = d.id;
+            document.getElementById('pup-kode').value = d.kode;
+            if (d.lokid && d.lokid !== '0') document.getElementById('pup-lokasi').value = d.lokid;
+            document.getElementById('pup-thn').value = d.thn;
+            document.getElementById('pup-tgl').value = d.tgl;
+            document.getElementById('pup-sr').value = d.sr;
+            document.getElementById('pup-kerapatan').value = d.kerapatan;
+            document.getElementById('pup-tinggi').value = d.tinggi;
+            document.getElementById('pup-dbh').value = d.dbh;
+            document.getElementById('pup-canopy').value = d.canopy;
+            document.getElementById('pup-lcc').value = d.lcc;
+            document.getElementById('pup-ndvi').value = d.ndvi;
+            document.getElementById('modal-pup').style.display = 'flex';
+        }
+
+        function closePupModal() {
+            document.getElementById('modal-pup').style.display = 'none';
+        }
+
+        function buildTreeGrid(srPct) {
+            const sr = typeof srPct === 'number' ? srPct : 88;
+            const aliveCount = Math.max(1, Math.min(25, Math.round((sr / 100) * 25)));
+            const grid = document.getElementById('pup-tree-grid');
+            grid.innerHTML = '';
+
+            for (let i = 1; i <= 25; i++) {
+                let st = 'Sehat';
+                if (i > aliveCount) {
+                    st = (i % 2 === 0) ? 'Mati' : 'Merana';
+                } else if (i % 9 === 0) {
+                    st = 'Tersulam';
+                }
+                const bg = st === 'Sehat' ? '#10B981' : (st === 'Merana' ? '#F59E0B' : (st === 'Mati' ? '#EF4444' : '#3B82F6'));
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'pup-tree-node' + (i === 1 ? ' active-tree' : '');
+                btn.style.backgroundColor = bg;
+                btn.textContent = String(i).padStart(2, '0');
+                btn.onclick = () => {
+                    document.querySelectorAll('.pup-tree-node').forEach(n => n.classList.remove('active-tree'));
+                    btn.classList.add('active-tree');
+                    document.getElementById('tree-tag-title').textContent = 'Tag #' + String(i).padStart(2, '0');
+                    const badge = document.getElementById('tree-tag-badge');
+                    badge.textContent = st;
+                    badge.style.backgroundColor = bg;
+                    document.getElementById('tree-tag-species').textContent = treeSpecies[(i - 1) % treeSpecies.length];
+                    document.getElementById('tree-tag-height').textContent = (2.1 + (i % 6) * 0.35).toFixed(1) + ' m';
+                    document.getElementById('tree-tag-dbh').textContent = (3.4 + (i % 5) * 0.6).toFixed(1) + ' cm';
+                };
+                grid.appendChild(btn);
+            }
+        }
+
+        function renderPupChart(mode) {
+            const ctx = document.getElementById('pup-growth-chart').getContext('2d');
+            if (pupChart) pupChart.destroy();
+            const isHeight = mode === 'height';
+            pupChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['T0 (0 Bln)', 'T1 (6 Bln)', 'T2 (12 Bln)', 'T3 (24 Bln)'],
+                    datasets: [
+                        { label: 'Tahun Tanam 2024', data: isHeight ? [0.8, 2.0, 3.4, 5.1] : [1.1, 2.9, 4.8, 7.6], borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.12)', fill: true, tension: 0.35, borderWidth: 2.5 },
+                        { label: 'Tahun Tanam 2025', data: isHeight ? [0.7, 1.9, 3.2, null] : [1.0, 2.6, 4.4, null], borderColor: '#3B82F6', tension: 0.35, borderWidth: 2 },
+                        { label: 'Tahun Tanam 2026', data: isHeight ? [0.6, 1.7, null, null] : [0.9, 2.3, null, null], borderColor: '#F59E0B', tension: 0.35, borderWidth: 2 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+            });
+        }
+
+        function switchPupChart(mode, btn) {
+            btn.parentElement.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderPupChart(mode);
+        }
+
+        function selectPupPlot(row, code, loc, canopy, lcc, sr, kerapatan, tinggi, dbh, ndvi, rek) {
+            document.querySelectorAll('.queue-row').forEach(r => r.classList.remove('selected'));
+            row.classList.add('selected');
+            document.getElementById('pup-detail-code').textContent = code;
+            document.getElementById('pup-detail-loc').textContent = loc;
+            document.getElementById('pup-detail-canopy').textContent = canopy;
+            document.getElementById('pup-detail-lcc').textContent = lcc;
+            document.getElementById('pup-detail-sr').textContent = sr.toFixed(1) + '%';
+            document.getElementById('pup-detail-kerapatan').textContent = kerapatan;
+            document.getElementById('pup-detail-tinggi').textContent = tinggi;
+            document.getElementById('pup-detail-ndvi').textContent = ndvi;
+            document.getElementById('pup-detail-rek').textContent = rek;
+            buildTreeGrid(sr);
+        }
+
+        function filterPupStatus(st, btn) {
+            activePupStatus = st;
+            btn.parentElement.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            applyPupFilter();
+        }
+
+        function applyPupFilter() {
+            const q = (document.getElementById('pup-search').value || '').toLowerCase();
+            let count = 0;
+            document.querySelectorAll('#pup-tbody tr.queue-row').forEach(tr => {
+                const okQ = !q || tr.innerText.toLowerCase().includes(q);
+                const okS = activePupStatus === 'all' || tr.dataset.audit === activePupStatus;
+                const ok = okQ && okS;
+                tr.dataset.sbFilterHidden = ok ? '0' : '1';
+                if (ok) count++;
+            });
+            document.getElementById('pup-visible-count').textContent = count;
+            window.refreshSbPagination('#pup-datatable', true);
+        }
+
+        function exportPupCsv() {
+            const rows = Array.from(document.querySelectorAll('#pup-tbody tr.queue-row')).filter(r => r.dataset.sbFilterHidden !== '1');
+            let csv = 'Kode PUP,Pit/Lokasi,Tahun Tanam,SR (%),Kerapatan,NDVI\n';
+            rows.forEach(r => {
+                const cols = Array.from(r.children).slice(0, 6).map(td => `"${td.innerText.replace(/"/g, '""').replace(/\n/g, ' ').trim()}"`);
+                csv += cols.join(',') + '\n';
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Evaluasi_PUP_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            buildTreeGrid(@((firstPlot?.SurvivalRatePct ?? 88m).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            renderPupChart('height');
+        });
+    </script>
+}

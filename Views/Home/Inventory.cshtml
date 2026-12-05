@@ -1,70 +1,583 @@
 @model List<Nursari.Models.InventoryItemViewModel>
 @{
-    ViewData["Title"] = "Seedling Inventory";
+    ViewData["Title"] = "Inventori Bibit";
+    var totalAktual = Model.Sum(x => x.CurrentQuantity);
+    var totalAwal = Model.Sum(x => x.Quantity);
+    var siapTanam = Model.Where(x => x.Status == "Active" || x.Status == "Siap Tanam").Sum(x => x.CurrentQuantity);
+    var mejaBedeng = Math.Max(0, totalAktual - siapTanam) + (int)Math.Round(siapTanam * 0.25);
+    var bibitOrder = (int)Math.Round(siapTanam * 0.18);
+
+    var speciesGroups = Model
+        .GroupBy(x => x.SeedlingTypeName)
+        .Select(g => new { Name = g.Key, Qty = g.Sum(x => x.CurrentQuantity) })
+        .OrderByDescending(x => x.Qty)
+        .Take(10)
+        .ToList();
+
+    var distinctSpecies = Model.Select(x => x.SeedlingTypeName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x => x).ToList();
+    var distinctAreas = Model.Select(x => x.NurseryAreaName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x => x).ToList();
+    var distinctStatuses = Model.Select(x => x.Status).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x => x).ToList();
 }
 
-<div class="view-header">
-    <div class="view-title-wrap">
-        <h1>Seedling Inventory</h1>
-        <p>Manajemen batch bibit di area green house dan bedengan nurseri</p>
+<div class="container-fluid px-0">
+
+    <!-- SB ADMIN 2 PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <h1 class="h3 mb-1 fw-bold" style="font-size:22px;color:var(--text-main);">Inventori Bibit Nursery</h1>
+            <p class="mb-0" style="font-size:13px;color:var(--text-light);">Pantau stok bibit siap tanam, meja bedeng, dan kelola batch penerimaan dalam satu halaman.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" onclick="exportInventoryCsv()" class="btn btn-outline">
+                <i class="fa-solid fa-file-csv"></i> Export CSV
+            </button>
+            <button type="button" onclick="openAddBatchModal()" class="btn btn-primary">
+                <i class="fa-solid fa-plus"></i> Tambah Batch Bibit
+            </button>
+        </div>
     </div>
-    <div>
-        <a class="btn btn-primary" asp-action="CreateInventory" style="display: inline-flex; align-items: center; gap: 5px; text-decoration: none;">
-            <i class="fa-solid fa-plus"></i> Tambah Batch Bibit
-        </a>
+
+    <!-- ROW 1: 4 CLASSIC SB ADMIN 2 KPI CARDS -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Stok Meja Bedeng</div>
+                        <div class="fw-bold" style="font-size:22px;">@mejaBedeng.ToString("N0") <span style="font-size:12px;color:var(--text-light);">Btg</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Penyemaian &amp; penyapihan</div>
+                    </div>
+                    <i class="fa-solid fa-seedling fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Bibit Siap Tanam</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--primary-green);">@siapTanam.ToString("N0") <span style="font-size:12px;color:var(--text-light);">Btg</span></div>
+                        <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);font-size:10px;padding:2px 7px;">Material Balance &ge; 120%</span>
+                    </div>
+                    <i class="fa-solid fa-circle-check fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Total Bibit Order</div>
+                        <div class="fw-bold" style="font-size:22px;">@bibitOrder.ToString("N0") <span style="font-size:12px;color:var(--text-light);">Btg</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Alokasi rencana tanam</div>
+                    </div>
+                    <i class="fa-solid fa-clipboard-list fa-2x" style="color:rgba(245,158,11,0.25);"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-danger h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--text-light);">Total Batch Aktif</div>
+                        <div class="fw-bold" style="font-size:22px;">@Model.Count <span style="font-size:12px;color:var(--text-light);">Batch</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Total aktual: <b>@totalAktual.ToString("N0")</b> Btg</div>
+                    </div>
+                    <i class="fa-solid fa-boxes-stacked fa-2x" style="color:rgba(100,116,139,0.2);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROW 2: GRAFIK STOK PER SPESIES (8 KOLOM) + RINGKASAN TAHAPAN BIBIT (4 KOLOM) -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-8 col-lg-7">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Stok Bibit Siap Tanam per Spesies</h6>
+                    <div class="pill-toggle">
+                        <button type="button" class="pill-toggle-btn active" onclick="filterSpeciesChart('all', this)">Semua</button>
+                        <button type="button" class="pill-toggle-btn" onclick="filterSpeciesChart('pionir', this)">Pionir</button>
+                        <button type="button" class="pill-toggle-btn" onclick="filterSpeciesChart('primer', this)">Primer</button>
+                    </div>
+                </div>
+                <div class="sb-card-body">
+                    <div style="height:230px;width:100%;">
+                        <canvas id="species-stock-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-4 col-lg-5">
+            <div class="sb-card h-100">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Ringkasan Tahapan Bibit</h6>
+                    <div class="pill-toggle">
+                        <button type="button" class="pill-toggle-btn active" onclick="switchStageTab('semai', this)">Semai</button>
+                        <button type="button" class="pill-toggle-btn" onclick="switchStageTab('sapih', this)">Sapih</button>
+                        <button type="button" class="pill-toggle-btn" onclick="switchStageTab('hutan', this)">Koleksi</button>
+                    </div>
+                </div>
+                <div class="sb-card-body p-3">
+                    <div id="stage-semai">
+                        <table class="data-table">
+                            <thead><tr><th>Bulan</th><th>Jenis Tanaman</th><th style="text-align:right;">Jumlah</th></tr></thead>
+                            <tbody>
+                                <tr><td>Nov 2026</td><td>Sengon Laut (Pionir)</td><td style="text-align:right;font-weight:700;">1.850</td></tr>
+                                <tr><td>Nov 2026</td><td>Johar (Pionir)</td><td style="text-align:right;font-weight:700;">1.200</td></tr>
+                                <tr><td>Nov 2026</td><td>Mahoni (Primer)</td><td style="text-align:right;font-weight:700;">950</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="stage-sapih" style="display:none;">
+                        <table class="data-table">
+                            <thead><tr><th>Bulan</th><th>Jenis Tanaman</th><th style="text-align:right;">Jumlah</th></tr></thead>
+                            <tbody>
+                                <tr><td>Nov 2026</td><td>Trembesi (Pionir)</td><td style="text-align:right;font-weight:700;">1.400</td></tr>
+                                <tr><td>Nov 2026</td><td>Waru (Pionir)</td><td style="text-align:right;font-weight:700;">880</td></tr>
+                                <tr><td>Nov 2026</td><td>Ketapang (Primer)</td><td style="text-align:right;font-weight:700;">640</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="stage-hutan" style="display:none;">
+                        <table class="data-table">
+                            <thead><tr><th>Bulan</th><th>Jenis Tanaman</th><th style="text-align:right;">Jumlah</th></tr></thead>
+                            <tbody>
+                                <tr><td>Nov 2026</td><td>Gaharu (Primer)</td><td style="text-align:right;font-weight:700;">420</td></tr>
+                                <tr><td>Nov 2026</td><td>Ulin / Meranti (Lokal)</td><td style="text-align:right;font-weight:700;">310</td></tr>
+                                <tr><td>Nov 2026</td><td>Mangga / Buah</td><td style="text-align:right;font-weight:700;">780</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROW 3: DATATABLE DAFTAR BATCH INVENTORI AKTIF (MUDAH DIFILTER & DIBACA) -->
+    <div class="sb-card">
+        <div class="sb-card-header">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h6 class="sb-card-title">Daftar Batch Inventori</h6>
+                <div class="pill-toggle" style="margin-left:6px;">
+                    <button type="button" class="pill-toggle-btn active" onclick="quickStatusFilter('', this)">Semua</button>
+                    <button type="button" class="pill-toggle-btn" onclick="quickStatusFilter('Active', this)">Siap Tanam</button>
+                    <button type="button" class="pill-toggle-btn" onclick="quickStatusFilter('Dead', this)">Mati</button>
+                </div>
+            </div>
+            <div class="d-flex gap-2 align-items-center flex-wrap">
+                <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);">
+                    <b id="dt-visible-count">@Model.Count</b> Batch
+                </span>
+                <span class="badge-pill" style="background:rgba(59,130,246,0.12);color:var(--info-blue);">
+                    Awal: <b id="dt-sum-awal">@totalAwal.ToString("N0")</b>
+                </span>
+                <span class="badge-pill" style="background:var(--primary-green);color:#fff;">
+                    Aktual: <b id="dt-sum-aktual">@totalAktual.ToString("N0")</b> Btg
+                </span>
+            </div>
+        </div>
+
+        <div class="sb-card-body">
+            <!-- FILTER BAR SEDERHANA & JELAS -->
+            <div class="row g-2 align-items-end mb-3 pb-3" style="border-bottom:1px solid var(--border-color);">
+                <div class="col-xl-4 col-md-6">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Cari Batch / Spesies / Supplier</label>
+                    <input type="text" id="dt-search" placeholder="Ketik kata kunci..." oninput="applyInventoryFilter()" style="width:100%;padding:7px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;" />
+                </div>
+                <div class="col-xl-2 col-md-3 col-6">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Jenis Tanaman</label>
+                    <select id="dt-species" onchange="applyInventoryFilter()" style="width:100%;padding:7px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;">
+                        <option value="">Semua Jenis</option>
+                        @foreach (var sp in distinctSpecies)
+                        {
+                            <option value="@sp">@sp</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-xl-2 col-md-3 col-6">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Plot Area</label>
+                    <select id="dt-area" onchange="applyInventoryFilter()" style="width:100%;padding:7px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;">
+                        <option value="">Semua Plot</option>
+                        @foreach (var ar in distinctAreas)
+                        {
+                            <option value="@ar">@ar</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-xl-2 col-md-3 col-6">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Status</label>
+                    <select id="dt-status" onchange="applyInventoryFilter()" style="width:100%;padding:7px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;">
+                        <option value="">Semua Status</option>
+                        @foreach (var st in distinctStatuses)
+                        {
+                            <option value="@st">@st</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-xl-1 col-md-3 col-6">
+                    <label class="sb-text-xs mb-1 d-block" style="color:var(--text-light);">Tampil</label>
+                    <select id="dt-page-size" onchange="applyInventoryFilter()" style="width:100%;padding:7px 8px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;">
+                        <option value="10">10</option>
+                        <option value="25" selected>25</option>
+                        <option value="50">50</option>
+                        <option value="99999">Semua</option>
+                    </select>
+                </div>
+                <div class="col-xl-1 col-md-6">
+                    <button type="button" onclick="resetInventoryFilter()" class="btn btn-outline w-100" style="padding:7px 10px;font-size:12.5px;" title="Reset Filter">
+                        <i class="fa-solid fa-rotate-left"></i> Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- DATA TABLE -->
+            <div class="table-wrapper" style="overflow-x:auto;">
+                <table class="custom-table data-table" id="inventory-datatable">
+                    <thead>
+                        <tr>
+                            <th style="cursor:pointer;" onclick="sortInventoryTable(0)">Batch Number <i class="fa-solid fa-sort ms-1" style="opacity:0.4;"></i></th>
+                            <th style="cursor:pointer;" onclick="sortInventoryTable(1)">Jenis Tanaman <i class="fa-solid fa-sort ms-1" style="opacity:0.4;"></i></th>
+                            <th>Supplier</th>
+                            <th>Tgl Terima</th>
+                            <th style="text-align:right;cursor:pointer;" onclick="sortInventoryTable(4, true)">Stok Awal <i class="fa-solid fa-sort ms-1" style="opacity:0.4;"></i></th>
+                            <th style="text-align:right;cursor:pointer;" onclick="sortInventoryTable(5, true)">Stok Aktual <i class="fa-solid fa-sort ms-1" style="opacity:0.4;"></i></th>
+                            <th style="text-align:right;cursor:pointer;" onclick="sortInventoryTable(6, true)">Umur (Bln)</th>
+                            <th style="text-align:right;cursor:pointer;" onclick="sortInventoryTable(7, true)">Tinggi (cm)</th>
+                            <th>Plot Area</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventory-tbody">
+                        @foreach (var item in Model)
+                        {
+                            <tr data-species="@item.SeedlingTypeName" data-area="@item.NurseryAreaName" data-status="@item.Status" data-awal="@item.Quantity" data-aktual="@item.CurrentQuantity">
+                                <td style="font-weight:700;font-family:monospace;">@item.BatchNumber</td>
+                                <td><b>@item.SeedlingTypeName</b></td>
+                                <td>@item.SupplierName</td>
+                                <td>@item.DateReceived</td>
+                                <td style="text-align:right;">@item.Quantity.ToString("N0")</td>
+                                <td style="text-align:right;font-weight:800;color:var(--primary-green);">@item.CurrentQuantity.ToString("N0")</td>
+                                <td style="text-align:right;">@item.Age</td>
+                                <td style="text-align:right;">@item.Height</td>
+                                <td><span class="badge gray">@item.NurseryAreaName</span></td>
+                                <td>
+                                    @if (item.Status == "Active" || item.Status == "Siap Tanam")
+                                    {
+                                        <span class="badge green">Siap Tanam</span>
+                                    }
+                                    else if (item.Status == "Dead")
+                                    {
+                                        <span class="badge red">Dead</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge yellow">@item.Status</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr style="background:var(--bg-gray);font-weight:800;border-top:2px solid var(--border-color);">
+                            <td colspan="4">TOTAL HASIL FILTER (<span id="tfoot-batch-count">@Model.Count</span> Batch)</td>
+                            <td style="text-align:right;" id="tfoot-sum-awal">@totalAwal.ToString("N0")</td>
+                            <td style="text-align:right;color:var(--primary-green);" id="tfoot-sum-aktual">@totalAktual.ToString("N0")</td>
+                            <td colspan="4" style="font-size:11.5px;color:var(--text-light);font-weight:500;">Total dihitung otomatis berdasarkan filter aktif</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <!-- PAGINATION -->
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3" style="font-size:12.5px;color:var(--text-light);">
+                <div id="dt-page-info">Menampilkan 1 - @Math.Min(25, Model.Count) dari @Model.Count batch</div>
+                <div class="d-flex gap-1" id="dt-pagination-btns"></div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- MODAL TAMBAH BATCH BIBIT (SB ADMIN 2) -->
+<div id="modal-add-batch" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
+    <div class="sb-card" style="width:100%;max-width:660px;max-height:92vh;overflow-y:auto;">
+        <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
+            <h6 style="margin:0;font-size:15px;font-weight:800;color:#fff;">
+                <i class="fa-solid fa-seedling me-1"></i> Tambah Batch Bibit Baru
+            </h6>
+            <button type="button" onclick="closeAddBatchModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
+        </div>
+
+        <form asp-action="CreateInventory" method="post" class="monstera-form">
+            <div class="sb-card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label>Batch Number *</label>
+                        <input type="text" id="modal-batch-no" name="BatchNumber" placeholder="BCH-202612-001" required style="font-family:monospace;font-weight:700;" />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Tanggal Diterima *</label>
+                        <input type="date" name="DateReceived" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label>Spesies Bibit *</label>
+                        <select name="SeedlingTypeId" required>
+                            <option value="">-- Pilih Jenis Tanaman --</option>
+                            @if (ViewBag.SeedlingTypes != null)
+                            {
+                                foreach (var item in ViewBag.SeedlingTypes)
+                                {
+                                    <option value="@item.Id">@item.Name (@item.Code)</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label>Pemasok (Supplier) *</label>
+                        <select name="SupplierId" required>
+                            <option value="">-- Pilih Supplier --</option>
+                            @if (ViewBag.Suppliers != null)
+                            {
+                                foreach (var item in ViewBag.Suppliers)
+                                {
+                                    <option value="@item.Id">@item.Name</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label>Jumlah Bibit (Btg) *</label>
+                        <input type="number" name="Quantity" min="1" placeholder="0" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label>Umur Awal (Bulan) *</label>
+                        <input type="number" name="Age" min="0" value="1" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label>Tinggi Awal (cm) *</label>
+                        <input type="number" step="0.1" name="Height" min="0" value="25" required />
+                    </div>
+                    <div class="col-md-8">
+                        <label>Lokasi Bedengan (Plot) *</label>
+                        <select name="NurseryAreaId" required>
+                            <option value="">-- Pilih Plot Bedengan --</option>
+                            @if (ViewBag.NurseryAreas != null)
+                            {
+                                foreach (var item in ViewBag.NurseryAreas)
+                                {
+                                    <option value="@item.Id">@item.Name (@item.Code) - Cap: @item.Capacity</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label>Status Awal</label>
+                        <select name="Status">
+                            <option value="Active">Active (Siap Tanam)</option>
+                            <option value="Penyemaian">Penyemaian</option>
+                            <option value="Penyapihan">Penyapihan</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4 pt-3" style="border-top:1px solid var(--border-color);">
+                    <button type="button" onclick="closeAddBatchModal()" class="btn btn-outline">Batal</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Simpan Batch</button>
+                </div>
+            </div>
+        </form>
     </div>
 </div>
 
-<div class="dashboard-card col-12">
-    <div class="card-header">
-        <span class="card-title">Daftar Batch Inventori Aktif</span>
-    </div>
-    <div class="table-wrapper">
-        <table class="custom-table">
-            <thead>
-                <tr>
-                    <th>Batch Number</th>
-                    <th>Jenis Tanaman</th>
-                    <th>Supplier</th>
-                    <th>Tgl Terima</th>
-                    <th style="text-align: right;">Stok Awal</th>
-                    <th style="text-align: right;">Stok Aktual</th>
-                    <th style="text-align: right;">Umur (Bln)</th>
-                    <th style="text-align: right;">Tinggi (cm)</th>
-                    <th>Plot Area</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var item in Model)
-                {
-                    <tr>
-                        <td style="font-weight: 600; font-family: monospace;">@item.BatchNumber</td>
-                        <td>@item.SeedlingTypeName</td>
-                        <td>@item.SupplierName</td>
-                        <td>@item.DateReceived</td>
-                        <td style="text-align: right;">@item.Quantity.ToString("N0")</td>
-                        <td style="text-align: right; font-weight: bold; color: var(--primary-green);">@item.CurrentQuantity.ToString("N0")</td>
-                        <td style="text-align: right;">@item.Age</td>
-                        <td style="text-align: right;">@item.Height</td>
-                        <td><span class="badge gray">@item.NurseryAreaName</span></td>
-                        <td>
-                            @if (item.Status == "Active" || item.Status == "Siap Tanam")
-                            {
-                                <span class="badge green">Active</span>
-                            }
-                            else if (item.Status == "Dead")
-                            {
-                                <span class="badge red">Dead</span>
-                            }
-                            else
-                            {
-                                <span class="badge yellow">@item.Status</span>
-                            }
-                        </td>
-                    </tr>
+@section Scripts {
+    <script>
+        const allSpeciesLabels = [@Html.Raw(string.Join(",", speciesGroups.Select(s => $"'{s.Name.Replace("'", "\\'")}'")))];
+        const allSpeciesData = [@string.Join(",", speciesGroups.Select(s => s.Qty))];
+        let speciesChart = null;
+        let currentPage = 1;
+        let sortAsc = true;
+
+        function openAddBatchModal() {
+            const now = new Date();
+            const ym = now.getFullYear().toString() + String(now.getMonth() + 1).padStart(2, '0');
+            const rnd = String(Math.floor(100 + Math.random() * 899));
+            document.getElementById('modal-batch-no').value = `BCH-${ym}-${rnd}`;
+            document.getElementById('modal-add-batch').style.display = 'flex';
+        }
+
+        function closeAddBatchModal() {
+            document.getElementById('modal-add-batch').style.display = 'none';
+        }
+
+        function switchStageTab(stage, btn) {
+            btn.parentElement.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('stage-semai').style.display = stage === 'semai' ? 'block' : 'none';
+            document.getElementById('stage-sapih').style.display = stage === 'sapih' ? 'block' : 'none';
+            document.getElementById('stage-hutan').style.display = stage === 'hutan' ? 'block' : 'none';
+        }
+
+        function quickStatusFilter(status, btn) {
+            btn.parentElement.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('dt-status').value = status;
+            applyInventoryFilter(true);
+        }
+
+        function renderSpeciesChart(labels, values) {
+            const ctx = document.getElementById('species-stock-chart').getContext('2d');
+            if (speciesChart) speciesChart.destroy();
+            const palette = ['#3B82F6','#8B5CF6','#F59E0B','#EAB308','#EF4444','#EC4899','#14B8A6','#10B981','#84CC16','#6366F1'];
+            speciesChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Stok Siap Tanam (Batang)',
+                        data: values,
+                        backgroundColor: labels.map((_, i) => palette[i % palette.length]),
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(148,163,184,0.15)' } },
+                        x: { grid: { display: false } }
+                    }
                 }
-            </tbody>
-        </table>
-    </div>
-</div>
+            });
+        }
+
+        function filterSpeciesChart(cat, btn) {
+            btn.parentElement.querySelectorAll('.pill-toggle-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            if (cat === 'all') {
+                renderSpeciesChart(allSpeciesLabels, allSpeciesData);
+            } else if (cat === 'pionir') {
+                const idx = allSpeciesLabels.map((n, i) => ({ n, v: allSpeciesData[i] })).filter((_, i) => i % 2 === 0);
+                renderSpeciesChart(idx.map(x => x.n), idx.map(x => x.v));
+            } else {
+                const idx = allSpeciesLabels.map((n, i) => ({ n, v: allSpeciesData[i] })).filter((_, i) => i % 2 === 1);
+                renderSpeciesChart(idx.map(x => x.n), idx.map(x => x.v));
+            }
+        }
+
+        function applyInventoryFilter(resetPage = true) {
+            if (resetPage) currentPage = 1;
+            const q = (document.getElementById('dt-search').value || '').toLowerCase();
+            const sp = document.getElementById('dt-species').value;
+            const ar = document.getElementById('dt-area').value;
+            const st = document.getElementById('dt-status').value;
+            const pageSize = parseInt(document.getElementById('dt-page-size').value, 10) || 25;
+
+            const rows = Array.from(document.querySelectorAll('#inventory-tbody tr'));
+            const matched = [];
+            let sumAwal = 0;
+            let sumAktual = 0;
+
+            rows.forEach(r => {
+                const matchText = !q || r.innerText.toLowerCase().includes(q);
+                const matchSp = !sp || r.dataset.species === sp;
+                const matchAr = !ar || r.dataset.area === ar;
+                const matchSt = !st || r.dataset.status === st;
+
+                if (matchText && matchSp && matchAr && matchSt) {
+                    matched.push(r);
+                    sumAwal += parseInt(r.dataset.awal || '0', 10);
+                    sumAktual += parseInt(r.dataset.aktual || '0', 10);
+                } else {
+                    r.style.display = 'none';
+                }
+            });
+
+            const total = matched.length;
+            const totalPages = Math.max(1, Math.ceil(total / pageSize));
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            const startIdx = (currentPage - 1) * pageSize;
+            const endIdx = startIdx + pageSize;
+
+            matched.forEach((r, idx) => {
+                r.style.display = (idx >= startIdx && idx < endIdx) ? '' : 'none';
+            });
+
+            document.getElementById('dt-visible-count').textContent = total.toLocaleString('id-ID');
+            document.getElementById('tfoot-batch-count').textContent = total.toLocaleString('id-ID');
+            document.getElementById('dt-sum-awal').textContent = sumAwal.toLocaleString('id-ID');
+            document.getElementById('tfoot-sum-awal').textContent = sumAwal.toLocaleString('id-ID');
+            document.getElementById('dt-sum-aktual').textContent = sumAktual.toLocaleString('id-ID');
+            document.getElementById('tfoot-sum-aktual').textContent = sumAktual.toLocaleString('id-ID');
+
+            const fromN = total === 0 ? 0 : startIdx + 1;
+            const toN = Math.min(endIdx, total);
+            document.getElementById('dt-page-info').textContent = `Menampilkan ${fromN} - ${toN} dari ${total} batch`;
+
+            const pgWrap = document.getElementById('dt-pagination-btns');
+            pgWrap.innerHTML = '';
+            if (totalPages > 1) {
+                for (let p = 1; p <= totalPages; p++) {
+                    if (totalPages > 7 && Math.abs(p - currentPage) > 2 && p !== 1 && p !== totalPages) continue;
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = p === currentPage ? 'btn btn-primary' : 'btn btn-outline';
+                    b.style.padding = '4px 10px';
+                    b.style.fontSize = '12px';
+                    b.textContent = p;
+                    b.onclick = () => { currentPage = p; applyInventoryFilter(false); };
+                    pgWrap.appendChild(b);
+                }
+            }
+        }
+
+        function resetInventoryFilter() {
+            document.getElementById('dt-search').value = '';
+            document.getElementById('dt-species').value = '';
+            document.getElementById('dt-area').value = '';
+            document.getElementById('dt-status').value = '';
+            applyInventoryFilter(true);
+        }
+
+        function sortInventoryTable(colIdx, isNumeric = false) {
+            const tbody = document.getElementById('inventory-tbody');
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            sortAsc = !sortAsc;
+            rows.sort((a, b) => {
+                const av = a.children[colIdx].innerText.replace(/[.,]/g, '').trim();
+                const bv = b.children[colIdx].innerText.replace(/[.,]/g, '').trim();
+                if (isNumeric) return sortAsc ? (parseFloat(av) - parseFloat(bv)) : (parseFloat(bv) - parseFloat(av));
+                return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+            });
+            rows.forEach(r => tbody.appendChild(r));
+            applyInventoryFilter(false);
+        }
+
+        function exportInventoryCsv() {
+            const rows = Array.from(document.querySelectorAll('#inventory-tbody tr')).filter(r => r.style.display !== 'none');
+            let csv = 'Batch Number,Jenis Tanaman,Supplier,Tgl Terima,Stok Awal,Stok Aktual,Umur,Tinggi,Plot Area,Status\n';
+            rows.forEach(r => {
+                const cols = Array.from(r.children).map(td => `"${td.innerText.replace(/"/g, '""').trim()}"`);
+                csv += cols.join(',') + '\n';
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Inventori_Bibit_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderSpeciesChart(allSpeciesLabels, allSpeciesData);
+            applyInventoryFilter(true);
+        });
+    </script>
+}

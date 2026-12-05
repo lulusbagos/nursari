@@ -1,0 +1,213 @@
+@{
+    ViewData["Title"] = "Input Laporan (Pengawas)";
+    var lokasiList = ViewBag.LokasiList as List<Nursari.Models.MasterItemDto> ?? new();
+    var pelaksanaList = ViewBag.PelaksanaList as List<Nursari.Models.MasterItemDto> ?? new();
+    var pekerjaanList = ViewBag.PekerjaanList as List<Nursari.Models.MasterItemDto> ?? new();
+    var spesiesList = ViewBag.SpesiesList as List<Nursari.Models.MasterItemDto> ?? new();
+    var jenisTxList = ViewBag.JenisTxList as List<Nursari.Models.MasterItemDto> ?? new();
+}
+
+<!-- HEADER (PDF SLIDE 20) -->
+<div class="card" style="padding:18px 20px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+        <span class="badge-pill" style="background:rgba(245,158,11,0.15);color:#D97706;margin-bottom:6px;">Tahap 1 — Maker (Admin / Pengawas Input)</span>
+        <h2 style="margin:2px 0 0;font-size:18px;">Input Laporan Harian</h2>
+        <p style="margin:3px 0 0;color:var(--text-light);font-size:13px;">Digitalisasi input menggantikan ketik manual Excel — data terkirim ke antrean verifikasi SPV &amp; sinkron ke Mobile.</p>
+    </div>
+    <div class="pill-toggle">
+        <button type="button" id="btn-tab-rev" onclick="switchTab('rev', this)" class="pill-toggle-btn active">1. Revegetasi &amp; Penanaman</button>
+        <button type="button" id="btn-tab-nrs" onclick="switchTab('nrs', this)" class="pill-toggle-btn">2. Operasional Nursery</button>
+    </div>
+</div>
+
+<!-- TAB 1: REVEGETASI & PENANAMAN -->
+<div id="panel-rev">
+    <form asp-action="CreateRevegetasiHarian" method="post" class="monstera-form">
+        @Html.AntiForgeryToken()
+
+        <!-- SECTION A: IDENTITAS WAKTU & LOKASI -->
+        <div class="card" style="padding:20px;margin-bottom:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="section-badge">A</span>
+                    <span style="font-weight:800;font-size:14px;">Identitas Waktu &amp; Lokasi (Auto-Lookup Master Lahan)</span>
+                </div>
+                <span style="font-size:11.5px;color:var(--text-light);">Menghilangkan input berulang Luas STL per baris</span>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;">
+                <div>
+                    <label>Tanggal *</label>
+                    <input type="date" id="rev-tanggal" name="tanggal" value="@DateTime.Today.ToString("yyyy-MM-dd")" onchange="updateAutoWeek()" required />
+                </div>
+                <div>
+                    <label>Week (Auto)</label>
+                    <input type="text" id="rev-week-display" value="Week-@System.Globalization.ISOWeek.GetWeekOfYear(DateTime.Today)" readonly style="opacity:0.8;font-weight:700;" />
+                </div>
+                <div>
+                    <label>Lokasi Blok STL *</label>
+                    <select id="rev-lokasi" name="lokasiId" onchange="updateStlLookup()" required>
+                        @foreach (var l in lokasiList) { <option value="@l.Id" data-extra="@l.Extra">@l.Code • @l.Name</option> }
+                    </select>
+                </div>
+                <div>
+                    <label>Tahap Pekerjaan *</label>
+                    <select name="tahapPemeliharaan">
+                        <option value="P0">P0 - Penanaman Baru</option>
+                        <option value="P1">P1 - Pemeliharaan Tahun 1</option>
+                        <option value="P2">P2 - Pemeliharaan Tahun 2</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="margin-top:12px;padding:10px 14px;border-radius:10px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.22);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12px;">
+                <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+                    <span class="badge-pill" style="background:var(--primary-green);font-size:10px;">AUTO-LOOKUP</span>
+                    <span>Tahun Reklamasi: <b>2026</b></span>
+                    <span>Blok Terpilih: <b id="lookup-blok-name">-</b></span>
+                </div>
+                <span style="color:var(--text-light);">Sumber: Master Berita Acara STL (BA Terverifikasi)</span>
+            </div>
+        </div>
+
+        <!-- SECTION B: PELAKSANA & MANPOWER -->
+        <div class="card" style="padding:20px;margin-bottom:14px;">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+                <span class="section-badge">B</span>
+                <span style="font-weight:800;font-size:14px;">Pelaksana &amp; Manpower</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;">
+                <div>
+                    <label>Pelaksana *</label>
+                    <select name="pelaksanaId" required>
+                        @foreach (var p in pelaksanaList) { <option value="@p.Id">@p.Name</option> }
+                    </select>
+                </div>
+                <div>
+                    <label>Crew / Penanggung Jawab</label>
+                    <input type="text" name="crew" value="Crew 1" />
+                </div>
+                <div>
+                    <label>Jumlah Pekerja (Orang)</label>
+                    <input type="number" name="jumlahPekerja" value="8" min="1" />
+                </div>
+                <div>
+                    <label>Jam Kerja (Jam)</label>
+                    <input type="number" step="0.5" name="jamKerja" value="8.5" />
+                </div>
+            </div>
+        </div>
+
+        <!-- SECTION C: DETAIL PEKERJAAN & RINCIAN SPESIES -->
+        <div class="card" style="padding:20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <span class="section-badge">C</span>
+                    <span style="font-weight:800;font-size:14px;">Detail Pekerjaan &amp; Rincian Spesies / Volume</span>
+                </div>
+                <div style="padding:6px 12px;border-radius:8px;background:var(--bg-gray);border:1px solid var(--border-color);font-size:12px;">
+                    Akumulasi Bibit: <b id="akumulasi-bibit" style="color:var(--primary-green);">0 Batang</b>
+                </div>
+            </div>
+
+            <div class="form-grid-2" style="gap:14px;">
+                <div>
+                    <label>Jenis Pekerjaan *</label>
+                    <select name="pekerjaanId" required>
+                        @foreach (var j in pekerjaanList) { <option value="@j.Id">@j.Name</option> }
+                    </select>
+                </div>
+                <div>
+                    <label>Luas Pekerjaan (Ha) *</label>
+                    <input type="number" step="0.01" name="luasDikerjakanHa" placeholder="Contoh: 0.93" required />
+                </div>
+                <div>
+                    <label>Nama Spesies / Material (Master Data)</label>
+                    <select name="spesiesId">
+                        <option value="">-- Tidak ada / Non-bibit --</option>
+                        @foreach (var s in spesiesList) { <option value="@s.Id">@s.Name (@s.Extra)</option> }
+                    </select>
+                </div>
+                <div>
+                    <label>Jumlah Bibit (Batang)</label>
+                    <input type="number" id="input-jml-bibit" name="jumlahBibit" min="0" placeholder="0" oninput="document.getElementById('akumulasi-bibit').textContent = (this.value || 0) + ' Batang'" />
+                </div>
+            </div>
+
+            <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                <span style="font-size:12px;color:var(--text-light);">Status setelah submit: <b style="color:#D97706;">Pending Verification</b> (menunggu persetujuan SPV).</span>
+                <button type="submit" class="btn btn-primary"><i class="fa-solid fa-paper-plane"></i> Submit ke SPV &rarr;</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- TAB 2: OPERASIONAL NURSERY -->
+<div id="panel-nrs" class="card" style="padding:24px;display:none;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+        <span class="section-badge">N</span>
+        <div>
+            <h3 style="margin:0;font-size:16px;">Form Transaksi Operasional Nursery Harian</h3>
+            <div style="font-size:12px;color:var(--text-light);">Produksi bibit baru, bibit keluar ke reklamasi, atau catatan mortalitas.</div>
+        </div>
+    </div>
+    <form asp-action="CreateDailyTransaction" method="post" class="monstera-form">
+        @Html.AntiForgeryToken()
+        <div class="form-grid-2">
+            <div><label>Tanggal *</label><input type="date" name="tanggal" value="@DateTime.Today.ToString("yyyy-MM-dd")" required /></div>
+            <div>
+                <label>Jenis Transaksi *</label>
+                <select name="jenisTxId" required>
+                    @foreach (var j in jenisTxList) { <option value="@j.Id">@j.Name</option> }
+                </select>
+            </div>
+            <div>
+                <label>Pelaksana *</label>
+                <select name="pelaksanaId" required>
+                    @foreach (var p in pelaksanaList) { <option value="@p.Id">@p.Name</option> }
+                </select>
+            </div>
+            <div>
+                <label>Spesies *</label>
+                <select name="spesiesId" required>
+                    @foreach (var s in spesiesList) { <option value="@s.Id">@s.Name (@s.Extra)</option> }
+                </select>
+            </div>
+            <div><label>Jumlah (Batang / Kg) *</label><input type="number" name="jumlah" min="1" required /></div>
+            <div><label>Keterangan</label><input type="text" name="keterangan" placeholder="Opsional" /></div>
+        </div>
+        <div style="margin-top:18px;display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-paper-plane"></i> Submit ke SPV &rarr;</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        function switchTab(t, btn) {
+            document.getElementById('panel-rev').style.display = t === 'rev' ? 'block' : 'none';
+            document.getElementById('panel-nrs').style.display = t === 'nrs' ? 'block' : 'none';
+            document.querySelectorAll('#btn-tab-rev, #btn-tab-nrs').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+        }
+
+        function updateStlLookup() {
+            const sel = document.getElementById('rev-lokasi');
+            if (sel && sel.options.length > 0) {
+                document.getElementById('lookup-blok-name').textContent = sel.options[sel.selectedIndex].text;
+            }
+        }
+
+        function updateAutoWeek() {
+            const val = document.getElementById('rev-tanggal').value;
+            if (!val) return;
+            const d = new Date(val);
+            const start = new Date(d.getFullYear(), 0, 1);
+            const days = Math.floor((d - start) / (24 * 60 * 60 * 1000));
+            const wk = Math.ceil((days + start.getDay() + 1) / 7);
+            document.getElementById('rev-week-display').value = 'Week-' + wk;
+        }
+
+        document.addEventListener('DOMContentLoaded', updateStlLookup);
+    </script>
+}

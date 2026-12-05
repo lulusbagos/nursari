@@ -1,0 +1,455 @@
+@model List<Nursari.Models.ApprovalQueueItem>
+@using System.Text.Json
+@{
+    var selectedStatus = ViewBag.SelectedStatus?.ToString() ?? "ALL_PENDING";
+    bool isSpvMode = selectedStatus == "PENDING_VERIFICATION";
+    ViewData["Title"] = isSpvMode ? "Verifikasi Data (SPV)" : "Approval (Suptend + Manager)";
+
+    var firstItem = Model.FirstOrDefault();
+    int pendingSpvCount = Model.Count(x => x.StatusApproval is "PENDING_VERIFICATION" or "PENDING_SPV");
+    int inProgressCount = Model.Count(x => x.StatusApproval is "VERIFIED_SPV" or "APPROVED_L1" or "MENUNGGU_PENYIAPAN" or "SIAP_DIAMBIL");
+    int approvedCount = Model.Count(x => x.StatusApproval is "APPROVED" or "COMPLETED");
+    int alertCount = Model.Count(x => x.IsAlertWarning);
+}
+
+<div class="container-fluid px-0">
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="sb-card sb-border-left-success mb-3" style="background:#ECFDF5;border-color:#A7F3D0;">
+            <div class="sb-card-body py-2 px-3" style="color:#065F46;font-weight:600;font-size:13px;">
+                <i class="fa-solid fa-circle-check me-1"></i> @TempData["Success"]
+            </div>
+        </div>
+    }
+
+    <!-- SB ADMIN 2 PAGE HEADING -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+        <div>
+            <span class="badge-pill mb-1" style="background:rgba(245,158,11,0.15);color:#D97706;">
+                @(isSpvMode ? "Tahap 2 — Gatekeeper (Verifikasi SPV)" : "Tahap 2 – 4 — Tracking Progres & Approval Mobile/Web")
+            </span>
+            <h1 class="h3 mb-1 fw-bold" style="font-size:22px;color:var(--text-main);">
+                @(isSpvMode ? "Verifikasi Laporan Harian (SPV)" : "Pusat Verifikasi, Progres & Approval")
+            </h1>
+            <p class="mb-0" style="font-size:13px;color:var(--text-light);">
+                Pantau progres pelaporan dari Mobile hingga Web, periksa bukti foto lapangan, dan berikan keputusan approval.
+            </p>
+        </div>
+
+        <form method="get" class="filter-bar">
+            <div class="filter-field">
+                <label>Modul</label>
+                <select name="modul">
+                    <option value="">Semua Modul</option>
+                    <option value="REVEGETASI" selected="@(ViewBag.SelectedModul?.ToString() == "REVEGETASI")">Revegetasi (P0/P1/P2)</option>
+                    <option value="NURSERY" selected="@(ViewBag.SelectedModul?.ToString() == "NURSERY")">Transaksi Nursery</option>
+                    <option value="PERMINTAAN_BIBIT" selected="@(ViewBag.SelectedModul?.ToString() == "PERMINTAAN_BIBIT")">Permintaan Bibit</option>
+                </select>
+            </div>
+            <div class="filter-field">
+                <label>Status Antrean</label>
+                <select name="status">
+                    <option value="PENDING_VERIFICATION" selected="@(selectedStatus == "PENDING_VERIFICATION")">Menunggu Verifikasi SPV</option>
+                    <option value="ALL_PENDING" selected="@(selectedStatus == "ALL_PENDING")">Menunggu Tindakan (All Pending)</option>
+                    <option value="ALL" selected="@(selectedStatus == "ALL")">Semua Status</option>
+                    <option value="APPROVED" selected="@(selectedStatus == "APPROVED")">Approved</option>
+                    <option value="REJECTED" selected="@(selectedStatus == "REJECTED")">Rejected</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">Filter</button>
+        </form>
+    </div>
+
+    <!-- 4 SB ADMIN 2 KPI CARDS -->
+    <div class="row g-3 mb-3">
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-warning h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Tahap 1–2: Menunggu SPV</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--warning-yellow);">@pendingSpvCount <span style="font-size:12px;color:var(--text-light);">Dok</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Baru masuk dari Mobile/Web</div>
+                    </div>
+                    <i class="fa-solid fa-clock fa-2x" style="color:rgba(245,158,11,0.25);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-primary h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Tahap 3: Proses L1 / Penyiapan</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--info-blue);">@inProgressCount <span style="font-size:12px;color:var(--text-light);">Dok</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Terverifikasi SPV / Siap Ambil</div>
+                    </div>
+                    <i class="fa-solid fa-spinner fa-2x" style="color:rgba(59,130,246,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-success h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Tahap 4: Approved / Selesai</div>
+                        <div class="fw-bold" style="font-size:22px;color:var(--primary-green);">@approvedCount <span style="font-size:12px;color:var(--text-light);">Dok</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Live di Dashboard &amp; Excel</div>
+                    </div>
+                    <i class="fa-solid fa-check-double fa-2x" style="color:rgba(16,185,129,0.22);"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="sb-card sb-border-left-danger h-100">
+                <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="sb-text-xs mb-1" style="color:var(--critical-red);">Smart Alert Validasi</div>
+                        <div class="fw-bold" style="font-size:22px;color:@(alertCount > 0 ? "var(--critical-red)" : "var(--primary-green)");">@alertCount <span style="font-size:12px;color:var(--text-light);">Alert</span></div>
+                        <div style="font-size:11px;color:var(--text-light);">Cek luas STL / stok bibit</div>
+                    </div>
+                    <i class="fa-solid fa-shield-halved fa-2x" style="color:rgba(239,68,68,0.2);"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SPLIT WORKSPACE: LEFT QUEUE + RIGHT STICKY INSPECTOR -->
+    <div class="row g-3 align-items-start">
+        <!-- LEFT: QUEUE TABLE -->
+        <div class="col-xl-7 col-lg-7">
+            <div class="sb-card">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Antrean Pelaporan &amp; Progres Flow (Klik Baris untuk Detail)</h6>
+                    <span class="badge-pill" style="background:rgba(16,185,129,0.12);color:var(--primary-green);">
+                        @Model.Count Item
+                    </span>
+                </div>
+
+                <div class="sb-card-body">
+                    <div class="mb-3">
+                        <input type="text" id="app-search" placeholder="Cari no. dokumen, pelaksana, lokasi, atau nama SPV..." oninput="filterApprovalTable()" style="width:100%;padding:7px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:13px;" />
+                    </div>
+
+                    <div class="table-wrapper" style="overflow-x:auto;">
+                        <table class="custom-table data-table" id="approval-datatable">
+                            <thead>
+                                <tr>
+                                    <th>Dokumen &amp; Modul</th>
+                                    <th>Lokasi &amp; Ringkasan</th>
+                                    <th>Progres Flow Mobile</th>
+                                    <th>Validasi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="approval-tbody">
+                                @if (!Model.Any())
+                                {
+                                    <tr><td colspan="4" style="text-align:center;padding:28px;color:var(--text-muted);">Tidak ada antrean laporan pada filter ini.</td></tr>
+                                }
+                                @foreach (var q in Model)
+                                {
+                                    var stepPct = q.StatusApproval is "APPROVED" or "COMPLETED" ? 100
+                                        : (q.StatusApproval is "APPROVED_L1" or "SIAP_DIAMBIL" ? 75
+                                        : (q.StatusApproval is "VERIFIED_SPV" or "MENUNGGU_PENYIAPAN" ? 50
+                                        : (q.StatusApproval == "REJECTED" ? 100 : 25)));
+                                    var stepText = q.StatusApproval is "APPROVED" or "COMPLETED" ? "4/4 Selesai"
+                                        : (q.StatusApproval is "APPROVED_L1" or "SIAP_DIAMBIL" ? "3/4 Siap Final"
+                                        : (q.StatusApproval is "VERIFIED_SPV" or "MENUNGGU_PENYIAPAN" ? "2/4 Verified SPV"
+                                        : (q.StatusApproval == "REJECTED" ? "Ditolak / Revisi" : "1/4 Menunggu SPV")));
+                                    var stepCol = q.StatusApproval is "APPROVED" or "COMPLETED" ? "#059669"
+                                        : (q.StatusApproval == "REJECTED" ? "#DC2626"
+                                        : (stepPct >= 50 ? "#0284C7" : "#D97706"));
+                                    var alertBg = q.IsAlertWarning ? "rgba(239,68,68,0.12)" : "rgba(16,185,129,0.12)";
+                                    var alertCol = q.IsAlertWarning ? "#DC2626" : "#059669";
+
+                                    var itemJson = JsonSerializer.Serialize(new
+                                    {
+                                        modul = q.Modul,
+                                        id = q.Id,
+                                        noDokumen = q.NoDokumen,
+                                        tanggal = q.Tanggal.ToString("dd MMM yyyy"),
+                                        pelaksana = q.Pelaksana,
+                                        lokasi = q.Lokasi,
+                                        ringkasan = q.Ringkasan,
+                                        status = q.StatusApproval,
+                                        smartAlert = q.SmartAlert,
+                                        isWarn = q.IsAlertWarning,
+                                        createdBy = q.CreatedBy,
+                                        spvNama = q.SpvNama,
+                                        verifiedBy = q.VerifiedBy,
+                                        verifiedAt = q.VerifiedAt?.ToString("dd MMM yy HH:mm") ?? "",
+                                        approvedL1By = q.ApprovedL1By,
+                                        approvedL2By = q.ApprovedL2By,
+                                        approvedAt = q.ApprovedAt?.ToString("dd MMM yy HH:mm") ?? "",
+                                        picLapangan = q.PicLapangan,
+                                        catatan = q.Catatan,
+                                        fotoUrl = q.FotoUrl,
+                                        lampiranUrl = q.LampiranUrl
+                                    });
+
+                                    <tr class="queue-row @(q == firstItem ? "selected" : "")" onclick='inspectItem(@Html.Raw(itemJson), this)'>
+                                        <td>
+                                            <b style="font-family:monospace;font-size:12px;">@q.NoDokumen</b><br />
+                                            <span class="badge-pill" style="background:#334155;font-size:10px;">@q.Modul</span>
+                                            <div style="font-size:11px;color:var(--text-light);margin-top:2px;">@q.Tanggal.ToString("dd MMM yy")</div>
+                                        </td>
+                                        <td style="font-size:12px;">
+                                            <b>@q.Lokasi</b>
+                                            <div style="color:var(--text-light);">@q.Ringkasan</div>
+                                            <div style="font-size:11px;color:var(--text-light);">
+                                                Oleh: <b>@q.CreatedBy</b> &bull; SPV: <b>@q.SpvNama</b>
+                                                @if (!string.IsNullOrWhiteSpace(q.FotoUrl))
+                                                {
+                                                    <span class="badge-pill ms-1" style="background:rgba(59,130,246,0.15);color:var(--info-blue);font-size:10px;"><i class="fa-solid fa-image"></i> Foto</span>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td style="min-width:130px;">
+                                            <div class="d-flex justify-content-between mb-1" style="font-size:11px;font-weight:700;color:@stepCol;">
+                                                <span>@stepText</span>
+                                                <span>@stepPct%</span>
+                                            </div>
+                                            <div class="progress-bar-track" style="height:6px;">
+                                                <div class="progress-bar-fill" style="width:@stepPct%;background:@stepCol;"></div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span style="display:inline-block;padding:3px 8px;border-radius:6px;background:@alertBg;color:@alertCol;font-size:11px;font-weight:700;">
+                                                @(q.IsAlertWarning ? "⚠ " : "✓ ")@q.SmartAlert
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT: STICKY PANEL INSPEKSI DETAIL + PROGRES + GAMBAR -->
+        <div class="col-xl-5 col-lg-5">
+            <div class="sb-card inspect-panel">
+                <div class="sb-card-header">
+                    <h6 class="sb-card-title">Panel Inspeksi, Progres &amp; Bukti Foto</h6>
+                    <span id="insp-doc" class="badge-pill" style="background:#0F172A;font-family:monospace;">@(firstItem?.NoDokumen ?? "-")</span>
+                </div>
+
+                <div class="sb-card-body">
+                    @if (firstItem == null)
+                    {
+                        <div class="text-center py-5" style="color:var(--text-light);">
+                            <i class="fa-solid fa-clipboard-check fa-3x mb-2" style="color:var(--primary-green);"></i>
+                            <div class="fw-bold">Semua Antrean Bersih</div>
+                            <div style="font-size:12.5px;">Tidak ada laporan yang menunggu inspeksi pada filter saat ini.</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <h5 id="insp-title" class="fw-bold mb-1" style="font-size:15.5px;">@firstItem.Ringkasan</h5>
+                        <div id="insp-sub" class="mb-3" style="font-size:12px;color:var(--text-light);">
+                            @firstItem.Tanggal.ToString("dd MMM yyyy") &bull; @firstItem.Modul &bull; @firstItem.Pelaksana
+                        </div>
+
+                        <!-- 4-STAGE PROGRESS FLOW STEPPER -->
+                        <div class="mb-3">
+                            <div class="sb-text-xs mb-2" style="color:var(--text-light);">Progres Alur Pelaporan (Mobile &amp; Web)</div>
+                            <div class="stepper-4" id="insp-stepper"></div>
+                        </div>
+
+                        <!-- DETAIL INFO -->
+                        <div class="row g-2 mb-3" style="font-size:12px;">
+                            <div class="col-6">
+                                <div class="p-2" style="border-radius:8px;background:var(--bg-gray);border:1px solid var(--border-color);">
+                                    <span style="color:var(--text-light);font-size:11px;display:block;">Penginput / Pemohon</span>
+                                    <b id="insp-created">@firstItem.CreatedBy</b>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2" style="border-radius:8px;background:var(--bg-gray);border:1px solid var(--border-color);">
+                                    <span style="color:var(--text-light);font-size:11px;display:block;">SPV / Atasan Tujuan</span>
+                                    <b id="insp-spv">@firstItem.SpvNama</b>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="p-2" style="border-radius:8px;background:var(--bg-gray);border:1px solid var(--border-color);">
+                                    <span style="color:var(--text-light);font-size:11px;display:block;">Lokasi / Area</span>
+                                    <b id="insp-lokasi">@firstItem.Lokasi</b>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- GAMBAR / BUKTI FOTO LAPANGAN -->
+                        <div class="mb-3 p-2" style="border-radius:10px;background:var(--bg-gray);border:1px solid var(--border-color);">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="sb-text-xs" style="color:var(--text-light);"><i class="fa-solid fa-camera me-1"></i> Gambar / Bukti Lapangan</span>
+                                <a id="insp-lampiran-link" href="#" target="_blank" style="display:none;font-size:11px;font-weight:700;color:var(--info-blue);">
+                                    <i class="fa-solid fa-paperclip"></i> Buka Lampiran
+                                </a>
+                            </div>
+                            <div id="insp-foto-wrap" style="text-align:center;"></div>
+                        </div>
+
+                        <!-- VALIDASI SISTEM OTOMATIS -->
+                        <div id="insp-validation-box" class="mb-3 p-2" style="border-radius:8px;font-size:12px;">
+                            <div class="fw-bold" style="font-size:11px;text-transform:uppercase;">Validasi Sistem Otomatis</div>
+                            <div id="insp-alert-text"></div>
+                        </div>
+
+                        <!-- CATATAN SEBELUMNYA JIKA ADA -->
+                        <div id="insp-prev-note" class="mb-3 p-2" style="display:none;border-radius:8px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);font-size:12px;"></div>
+
+                        <!-- FORM KEPUTUSAN -->
+                        <form asp-action="ProcessApproval" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" id="insp-form-modul" name="modul" value="@firstItem.Modul" />
+                            <input type="hidden" id="insp-form-id" name="id" value="@firstItem.Id" />
+
+                            <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;color:var(--text-light);">Catatan Verifikasi / Disposisi Approval</label>
+                            <textarea name="catatan" rows="2" placeholder="Tulis catatan verifikasi, persetujuan, atau alasan revisi..." style="width:100%;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:12.5px;margin-bottom:10px;"></textarea>
+
+                            <div class="d-grid gap-2">
+                                <button type="submit" name="actionType" value="VERIFY" class="btn btn-primary" style="background:#0284C7;">
+                                    <i class="fa-solid fa-user-check"></i> Verify SPV (Lanjut ke Tahap Berikutnya)
+                                </button>
+                                <button type="submit" name="actionType" value="APPROVE" class="btn btn-primary">
+                                    <i class="fa-solid fa-check-double"></i> Final Approve (Publish ke Dashboard &amp; Excel)
+                                </button>
+                                <button type="submit" name="actionType" value="REJECT" class="btn btn-outline" style="color:#DC2626;border-color:rgba(220,38,38,0.35);">
+                                    <i class="fa-solid fa-xmark"></i> Reject / Kembalikan untuk Revisi
+                                </button>
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- LIGHTBOX MODAL UNTUK PERBESAR GAMBAR -->
+<div id="modal-lightbox" onclick="this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.85);z-index:1100;align-items:center;justify-content:center;padding:24px;cursor:zoom-out;">
+    <img id="lightbox-img" src="" alt="Bukti Lapangan" style="max-width:92vw;max-height:88vh;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.5);" />
+</div>
+
+@section Scripts {
+    <script>
+        function renderInspector(d) {
+            document.getElementById('insp-doc').textContent = d.noDokumen;
+            document.getElementById('insp-title').textContent = d.ringkasan;
+            document.getElementById('insp-sub').textContent = `${d.tanggal} • ${d.modul} • ${d.pelaksana}`;
+            document.getElementById('insp-created').textContent = d.createdBy || '-';
+            document.getElementById('insp-spv').textContent = d.spvNama || '-';
+            document.getElementById('insp-lokasi').textContent = d.lokasi || '-';
+            document.getElementById('insp-form-modul').value = d.modul;
+            document.getElementById('insp-form-id').value = d.id;
+
+            // Stepper 4 tahap
+            const st = d.status || '';
+            const isReq = d.modul === 'PERMINTAAN_BIBIT';
+            const s2Done = ['VERIFIED_SPV', 'APPROVED_L1', 'APPROVED', 'MENUNGGU_PENYIAPAN', 'SIAP_DIAMBIL', 'COMPLETED'].includes(st);
+            const s3Done = ['APPROVED_L1', 'APPROVED', 'SIAP_DIAMBIL', 'COMPLETED'].includes(st);
+            const s4Done = ['APPROVED', 'COMPLETED'].includes(st);
+
+            const steps = isReq ? [
+                { t: '1. Pemohon', s: d.createdBy || 'Input', cls: 'done' },
+                { t: '2. SPV', s: s2Done ? (d.verifiedBy || d.spvNama || 'Verified') : 'Menunggu', cls: s2Done ? 'done' : 'current' },
+                { t: '3. Penyiapan', s: s3Done ? (d.picLapangan || 'Siap Ambil') : (s2Done ? 'Proses' : '-'), cls: s3Done ? 'done' : (s2Done ? 'current' : '') },
+                { t: '4. Selesai', s: s4Done ? (d.approvedAt || 'Serah Terima') : '-', cls: s4Done ? 'done' : '' }
+            ] : [
+                { t: '1. Pengawas', s: d.createdBy || 'Input', cls: 'done' },
+                { t: '2. SPV', s: s2Done ? (d.verifiedBy || d.spvNama || 'Verified') : 'Menunggu', cls: s2Done ? 'done' : 'current' },
+                { t: '3. Supt (L1)', s: s3Done ? (d.approvedL1By || 'Approved') : (s2Done ? 'Review' : '-'), cls: s3Done ? 'done' : (s2Done ? 'current' : '') },
+                { t: '4. Manager', s: s4Done ? (d.approvedL2By || 'Live') : '-', cls: s4Done ? 'done' : '' }
+            ];
+
+            const stepper = document.getElementById('insp-stepper');
+            stepper.innerHTML = steps.map(x => `<div class="step-node ${x.cls}"><b>${x.t}</b><br/><span style="font-size:10px;">${x.s}</span></div>`).join('');
+
+            // Bukti Gambar & Lampiran
+            const fotoWrap = document.getElementById('insp-foto-wrap');
+            const lampLink = document.getElementById('insp-lampiran-link');
+            if (d.lampiranUrl) {
+                lampLink.href = d.lampiranUrl;
+                lampLink.style.display = 'inline-block';
+            } else {
+                lampLink.style.display = 'none';
+            }
+
+            if (d.fotoUrl) {
+                fotoWrap.innerHTML = `
+                    <img src="${d.fotoUrl}" alt="Bukti Lapangan" onclick="openLightbox('${d.fotoUrl}')"
+                         style="max-height:200px;width:100%;object-fit:cover;border-radius:8px;cursor:zoom-in;border:1px solid var(--border-color);" />
+                    <div style="font-size:11px;color:var(--text-light);margin-top:4px;">Klik gambar untuk memperbesar</div>
+                `;
+            } else {
+                fotoWrap.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);"><i class="fa-regular fa-image me-1"></i> Belum ada bukti foto yang dikirimkan pada dokumen ini.</div>`;
+            }
+
+            // Validasi
+            const box = document.getElementById('insp-validation-box');
+            const txt = document.getElementById('insp-alert-text');
+            box.style.background = d.isWarn ? 'rgba(239,68,68,0.08)' : 'rgba(16,185,129,0.08)';
+            box.style.border = '1px solid ' + (d.isWarn ? 'rgba(239,68,68,0.3)' : 'rgba(16,185,129,0.3)');
+            box.style.color = d.isWarn ? '#DC2626' : '#059669';
+            txt.textContent = (d.isWarn ? '⚠ ' : '✓ ') + d.smartAlert;
+
+            // Catatan sebelumnya
+            const prevNote = document.getElementById('insp-prev-note');
+            if (d.catatan) {
+                prevNote.innerHTML = `<b>Catatan Sebelumnya:</b> ${d.catatan}`;
+                prevNote.style.display = 'block';
+            } else {
+                prevNote.style.display = 'none';
+            }
+        }
+
+        function inspectItem(item, row) {
+            document.querySelectorAll('.queue-row').forEach(r => r.classList.remove('selected'));
+            row.classList.add('selected');
+            renderInspector(item);
+        }
+
+        function openLightbox(src) {
+            document.getElementById('lightbox-img').src = src;
+            document.getElementById('modal-lightbox').style.display = 'flex';
+        }
+
+        function filterApprovalTable() {
+            const q = (document.getElementById('app-search').value || '').toLowerCase();
+            document.querySelectorAll('#approval-tbody tr.queue-row').forEach(tr => {
+                tr.dataset.sbFilterHidden = (!q || tr.innerText.toLowerCase().includes(q)) ? '0' : '1';
+            });
+            window.refreshSbPagination('#approval-datatable', true);
+        }
+
+        @if (firstItem != null)
+        {
+            var firstJson = JsonSerializer.Serialize(new
+            {
+                modul = firstItem.Modul,
+                id = firstItem.Id,
+                noDokumen = firstItem.NoDokumen,
+                tanggal = firstItem.Tanggal.ToString("dd MMM yyyy"),
+                pelaksana = firstItem.Pelaksana,
+                lokasi = firstItem.Lokasi,
+                ringkasan = firstItem.Ringkasan,
+                status = firstItem.StatusApproval,
+                smartAlert = firstItem.SmartAlert,
+                isWarn = firstItem.IsAlertWarning,
+                createdBy = firstItem.CreatedBy,
+                spvNama = firstItem.SpvNama,
+                verifiedBy = firstItem.VerifiedBy,
+                verifiedAt = firstItem.VerifiedAt?.ToString("dd MMM yy HH:mm") ?? "",
+                approvedL1By = firstItem.ApprovedL1By,
+                approvedL2By = firstItem.ApprovedL2By,
+                approvedAt = firstItem.ApprovedAt?.ToString("dd MMM yy HH:mm") ?? "",
+                picLapangan = firstItem.PicLapangan,
+                catatan = firstItem.Catatan,
+                fotoUrl = firstItem.FotoUrl,
+                lampiranUrl = firstItem.LampiranUrl
+            });
+            @:document.addEventListener('DOMContentLoaded', () => renderInspector(@Html.Raw(firstJson)));
+        }
+    </script>
+}
