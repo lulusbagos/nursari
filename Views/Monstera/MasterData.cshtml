@@ -44,10 +44,10 @@
         </div>
     </div>
 
-    <!-- 4 INTERACTIVE KPI CARDS (CLICK TO SWITCH TAB) -->
+    <!-- 4 INTERACTIVE KPI CARDS -->
     <div class="row g-3 mb-3">
         <div class="col-xl-3 col-md-6">
-            <div class="sb-card sb-border-left-success h-100 master-kpi-card" id="kpi-lokasi" onclick="switchMasterTab('lokasi', document.getElementById('pill-lokasi'))" style="cursor:pointer;">
+            <div class="sb-card sb-border-left-success h-100 master-kpi-card" onclick="switchMasterTab('lokasi', document.getElementById('pill-lokasi'))" style="cursor:pointer;">
                 <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
                     <div>
                         <div class="sb-text-xs mb-1" style="color:var(--primary-green);">Master Lokasi STL</div>
@@ -59,7 +59,7 @@
             </div>
         </div>
         <div class="col-xl-3 col-md-6">
-            <div class="sb-card sb-border-left-primary h-100 master-kpi-card" id="kpi-bibit" onclick="switchMasterTab('bibit', document.getElementById('pill-bibit'))" style="cursor:pointer;">
+            <div class="sb-card sb-border-left-primary h-100 master-kpi-card" onclick="switchMasterTab('bibit', document.getElementById('pill-bibit'))" style="cursor:pointer;">
                 <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
                     <div>
                         <div class="sb-text-xs mb-1" style="color:var(--info-blue);">Master Nama Bibit</div>
@@ -71,7 +71,7 @@
             </div>
         </div>
         <div class="col-xl-3 col-md-6">
-            <div class="sb-card sb-border-left-warning h-100 master-kpi-card" id="kpi-material" onclick="switchMasterTab('material', document.getElementById('pill-material'))" style="cursor:pointer;">
+            <div class="sb-card sb-border-left-warning h-100 master-kpi-card" onclick="switchMasterTab('material', document.getElementById('pill-material'))" style="cursor:pointer;">
                 <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
                     <div>
                         <div class="sb-text-xs mb-1" style="color:var(--warning-yellow);">Master Pupuk &amp; Material</div>
@@ -83,7 +83,7 @@
             </div>
         </div>
         <div class="col-xl-3 col-md-6">
-            <div class="sb-card sb-border-left-danger h-100 master-kpi-card" id="kpi-mitra" onclick="switchMasterTab('mitra', document.getElementById('pill-mitra'))" style="cursor:pointer;">
+            <div class="sb-card sb-border-left-danger h-100 master-kpi-card" onclick="switchMasterTab('mitra', document.getElementById('pill-mitra'))" style="cursor:pointer;">
                 <div class="sb-card-body py-3 d-flex align-items-center justify-content-between">
                     <div>
                         <div class="sb-text-xs mb-1" style="color:var(--text-light);">Perusahaan / Mitra</div>
@@ -96,15 +96,13 @@
         </div>
     </div>
 
-    <!-- TAB 1: LOKASI -->
+    <!-- TAB 1: LOKASI (LUAS & STATUS AREA DIPISAH 2 KOLOM + EDIT & HAPUS) -->
     <div id="tab-lokasi" class="sb-card master-tab-panel" style="display:@(activeTab == "lokasi" ? "block" : "none");">
         <div class="sb-card-header">
-            <div>
-                <h6 class="sb-card-title">Master Lokasi Reklamasi (STL)</h6>
-            </div>
+            <h6 class="sb-card-title">Master Lokasi Reklamasi (STL)</h6>
             <div class="d-flex gap-2 align-items-center">
                 <input type="text" placeholder="Cari lokasi, pit, atau blok..." oninput="filterMasterTable('tbl-lokasi', this.value)" style="padding:6px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:12.5px;min-width:210px;" />
-                <button type="button" onclick="document.getElementById('modal-lokasi').style.display='flex'" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
+                <button type="button" onclick="openCreateLokasi()" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
                     <i class="fa-solid fa-plus"></i> Tambah Lokasi
                 </button>
             </div>
@@ -113,22 +111,64 @@
             <div class="table-wrapper" style="overflow-x:auto;">
                 <table class="custom-table data-table" id="tbl-lokasi">
                     <thead>
-                        <tr><th>Pit</th><th>Area</th><th>Sub Area</th><th>Blok</th><th>Luas &amp; Status Area</th><th>Status</th></tr>
+                        <tr>
+                            <th>Pit</th>
+                            <th>Area</th>
+                            <th>Sub Area</th>
+                            <th>Blok</th>
+                            <th style="text-align:right;">Luas (Ha)</th>
+                            <th>Status Area</th>
+                            <th>Status</th>
+                            <th style="text-align:center;">Aksi</th>
+                        </tr>
                     </thead>
                     <tbody>
                         @foreach (var l in lokasiList)
                         {
                             var parts = l.Name.Split('|').Select(x => x.Trim()).ToArray();
                             var area = parts.Length > 0 ? parts[0] : l.Name;
-                            var subArea = parts.Length > 1 ? parts[1] : "-";
-                            var blok = parts.Length > 2 ? parts[2] : "-";
+                            var subArea = parts.Length > 1 ? parts[1] : "";
+                            var blok = parts.Length > 2 ? parts[2] : "";
+
+                            var ext = l.Extra.Split('|').Select(x => x.Trim()).ToArray();
+                            var luasStr = ext.Length > 0 ? ext[0] : "0";
+                            var statusArea = ext.Length > 1 ? ext[1] : "PPKH";
+                            var pitIdStr = ext.Length > 2 ? ext[2] : "0";
+                            var latStr = ext.Length > 3 ? ext[3] : "";
+                            var lonStr = ext.Length > 4 ? ext[4] : "";
+
+                            decimal.TryParse(luasStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var luasVal);
+                            var stAreaCol = statusArea == "PPKH" ? "#0284C7" : (statusArea == "APL" ? "#059669" : "#64748B");
+
                             <tr>
                                 <td><span class="badge gray">@l.Code</span></td>
                                 <td><b>@area</b></td>
                                 <td>@(string.IsNullOrWhiteSpace(subArea) ? "-" : subArea)</td>
                                 <td>@(string.IsNullOrWhiteSpace(blok) ? "-" : blok)</td>
-                                <td>@l.Extra</td>
+                                <td style="text-align:right;font-weight:700;">@luasVal.ToString("N4") Ha</td>
+                                <td><span class="badge-pill" style="background:@stAreaCol;font-size:10.5px;">@statusArea</span></td>
                                 <td><span class="badge-pill" style="background:var(--success-green);font-size:10.5px;">Aktif</span></td>
+                                <td style="text-align:center;white-space:nowrap;">
+                                    <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:11px;"
+                                            data-id="@l.Id"
+                                            data-pitid="@pitIdStr"
+                                            data-area="@area"
+                                            data-subarea="@subArea"
+                                            data-blok="@blok"
+                                            data-luas="@luasStr"
+                                            data-statusarea="@statusArea"
+                                            data-lat="@latStr"
+                                            data-lon="@lonStr"
+                                            onclick="openEditLokasi(this)" title="Edit">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
+                                    <form asp-action="DeactivateMaster" method="post" style="display:inline;" onsubmit="return confirm('Hapus / nonaktifkan lokasi @area?')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="type" value="lokasi" />
+                                        <input type="hidden" name="id" value="@l.Id" />
+                                        <button type="submit" class="btn btn-outline" style="padding:3px 8px;font-size:11px;color:#DC2626;" title="Hapus"><i class="fa-solid fa-trash"></i></button>
+                                    </form>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -143,7 +183,7 @@
             <h6 class="sb-card-title">Master Nama Bibit &amp; Spesies Tanaman</h6>
             <div class="d-flex gap-2 align-items-center">
                 <input type="text" placeholder="Cari kode atau nama bibit..." oninput="filterMasterTable('tbl-bibit', this.value)" style="padding:6px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:12.5px;min-width:210px;" />
-                <button type="button" onclick="document.getElementById('modal-bibit').style.display='flex'" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
+                <button type="button" onclick="openCreateBibit()" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
                     <i class="fa-solid fa-plus"></i> Tambah Nama Bibit
                 </button>
             </div>
@@ -152,7 +192,7 @@
             <div class="table-wrapper" style="overflow-x:auto;">
                 <table class="custom-table data-table" id="tbl-bibit">
                     <thead>
-                        <tr><th>Kode Spesies</th><th>Nama Bibit / Spesies</th><th>Kategori</th><th>Status</th></tr>
+                        <tr><th>Kode Spesies</th><th>Nama Bibit / Spesies</th><th>Kategori</th><th>Status</th><th style="text-align:center;">Aksi</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var s in spesiesList)
@@ -165,6 +205,19 @@
                                 <td><b>@s.Name</b></td>
                                 <td><span class="badge-pill" style="background:@catCol;font-size:10.5px;">@s.Extra</span></td>
                                 <td><span class="badge-pill" style="background:var(--success-green);font-size:10.5px;">Aktif</span></td>
+                                <td style="text-align:center;white-space:nowrap;">
+                                    <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:11px;"
+                                            data-id="@s.Id" data-kode="@s.Code" data-nama="@s.Name" data-kat="@s.Extra"
+                                            onclick="openEditBibit(this)" title="Edit">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
+                                    <form asp-action="DeactivateMaster" method="post" style="display:inline;" onsubmit="return confirm('Hapus / nonaktifkan bibit @s.Name?')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="type" value="bibit" />
+                                        <input type="hidden" name="id" value="@s.Id" />
+                                        <button type="submit" class="btn btn-outline" style="padding:3px 8px;font-size:11px;color:#DC2626;" title="Hapus"><i class="fa-solid fa-trash"></i></button>
+                                    </form>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -179,7 +232,7 @@
             <h6 class="sb-card-title">Master Nama Pupuk &amp; Material</h6>
             <div class="d-flex gap-2 align-items-center">
                 <input type="text" placeholder="Cari pupuk atau material..." oninput="filterMasterTable('tbl-material', this.value)" style="padding:6px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:12.5px;min-width:210px;" />
-                <button type="button" onclick="document.getElementById('modal-material').style.display='flex'" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
+                <button type="button" onclick="openCreateMaterial()" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
                     <i class="fa-solid fa-plus"></i> Tambah Pupuk / Material
                 </button>
             </div>
@@ -188,16 +241,36 @@
             <div class="table-wrapper" style="overflow-x:auto;">
                 <table class="custom-table data-table" id="tbl-material">
                     <thead>
-                        <tr><th>Kode</th><th>Nama Pupuk / Material</th><th>Kelas, Satuan &amp; Threshold</th><th>Status</th></tr>
+                        <tr><th>Kode</th><th>Nama Pupuk / Material</th><th>Kelas</th><th>Satuan</th><th style="text-align:right;">Min / Alert</th><th>Status</th><th style="text-align:center;">Aksi</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var m in materialList)
                         {
+                            var ext = m.Extra.Split('|').Select(x => x.Trim()).ToArray();
+                            var kelas = ext.Length > 0 ? ext[0] : "Pupuk";
+                            var satuan = ext.Length > 1 ? ext[1] : "Kg";
+                            var minStr = ext.Length > 2 ? ext[2] : "0";
+                            var alertStr = ext.Length > 3 ? ext[3] : "0";
                             <tr>
                                 <td style="font-family:monospace;font-weight:700;">@m.Code</td>
                                 <td><b>@m.Name</b></td>
-                                <td>@m.Extra</td>
+                                <td><span class="badge gray">@kelas</span></td>
+                                <td>@satuan</td>
+                                <td style="text-align:right;font-size:12px;">@minStr / @alertStr</td>
                                 <td><span class="badge-pill" style="background:var(--success-green);font-size:10.5px;">Aktif</span></td>
+                                <td style="text-align:center;white-space:nowrap;">
+                                    <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:11px;"
+                                            data-id="@m.Id" data-kode="@m.Code" data-nama="@m.Name" data-kelas="@kelas" data-satuan="@satuan" data-min="@minStr" data-alert="@alertStr"
+                                            onclick="openEditMaterial(this)" title="Edit">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
+                                    <form asp-action="DeactivateMaster" method="post" style="display:inline;" onsubmit="return confirm('Hapus / nonaktifkan material @m.Name?')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="type" value="material" />
+                                        <input type="hidden" name="id" value="@m.Id" />
+                                        <button type="submit" class="btn btn-outline" style="padding:3px 8px;font-size:11px;color:#DC2626;" title="Hapus"><i class="fa-solid fa-trash"></i></button>
+                                    </form>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -212,7 +285,7 @@
             <h6 class="sb-card-title">Master Perusahaan / Mitra Pelaksana</h6>
             <div class="d-flex gap-2 align-items-center">
                 <input type="text" placeholder="Cari kode atau nama mitra..." oninput="filterMasterTable('tbl-mitra', this.value)" style="padding:6px 11px;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);color:var(--text-main);font-size:12.5px;min-width:210px;" />
-                <button type="button" onclick="document.getElementById('modal-mitra').style.display='flex'" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
+                <button type="button" onclick="openCreateMitra()" class="btn btn-primary" style="padding:6px 14px;font-size:12px;">
                     <i class="fa-solid fa-plus"></i> Tambah Mitra
                 </button>
             </div>
@@ -221,7 +294,7 @@
             <div class="table-wrapper" style="overflow-x:auto;">
                 <table class="custom-table data-table" id="tbl-mitra">
                     <thead>
-                        <tr><th>Kode Mitra</th><th>Nama Perusahaan / Pelaksana</th><th>Status</th></tr>
+                        <tr><th>Kode Mitra</th><th>Nama Perusahaan / Pelaksana</th><th>Status</th><th style="text-align:center;">Aksi</th></tr>
                     </thead>
                     <tbody>
                         @foreach (var p in pelaksanaList)
@@ -230,6 +303,19 @@
                                 <td style="font-family:monospace;font-weight:700;">@p.Code</td>
                                 <td><b>@p.Name</b></td>
                                 <td><span class="badge-pill" style="background:var(--success-green);font-size:10.5px;">Aktif</span></td>
+                                <td style="text-align:center;white-space:nowrap;">
+                                    <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:11px;"
+                                            data-id="@p.Id" data-kode="@p.Code" data-nama="@p.Name"
+                                            onclick="openEditMitra(this)" title="Edit">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
+                                    <form asp-action="DeactivateMaster" method="post" style="display:inline;" onsubmit="return confirm('Hapus / nonaktifkan mitra @p.Name?')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="type" value="mitra" />
+                                        <input type="hidden" name="id" value="@p.Id" />
+                                        <button type="submit" class="btn btn-outline" style="padding:3px 8px;font-size:11px;color:#DC2626;" title="Hapus"><i class="fa-solid fa-trash"></i></button>
+                                    </form>
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -240,24 +326,25 @@
 
 </div>
 
-<!-- MODAL TAMBAH LOKASI -->
+<!-- MODAL TAMBAH / EDIT LOKASI -->
 <div id="modal-lokasi" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
     <div class="sb-card" style="width:100%;max-width:560px;">
         <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
-            <h6 style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-map-pin me-1"></i> Tambah Master Lokasi Reklamasi</h6>
+            <h6 id="modal-lokasi-title" style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-map-pin me-1"></i> Tambah Master Lokasi Reklamasi</h6>
             <button type="button" onclick="document.getElementById('modal-lokasi').style.display='none'" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
         </div>
         <form asp-action="SaveMasterLokasi" method="post" class="monstera-form">
             @Html.AntiForgeryToken()
+            <input type="hidden" id="lok-id" name="id" value="0" />
             <div class="sb-card-body row g-2">
-                <div class="col-md-4"><label>Pit *</label><select name="pitId">@foreach (var p in pits) { <option value="@p.Id">@p.Code</option> }</select></div>
-                <div class="col-md-8"><label>Nama Area *</label><input type="text" name="area" placeholder="Contoh: Waste Dump 09" required /></div>
-                <div class="col-md-6"><label>Sub Area</label><input type="text" name="subArea" placeholder="Contoh: TempuDo 2" /></div>
-                <div class="col-md-6"><label>Blok</label><input type="text" name="blok" placeholder="Contoh: Blok R20" /></div>
-                <div class="col-md-6"><label>Luas STL (Ha)</label><input type="number" step="0.01" name="luasStlHa" value="1.50" /></div>
-                <div class="col-md-6"><label>Status Area</label><select name="statusArea"><option>PPKH</option><option>APL</option><option>Non-PPKH</option></select></div>
-                <div class="col-md-6"><label>Latitude</label><input type="number" step="0.000001" name="lat" placeholder="-2.148200" /></div>
-                <div class="col-md-6"><label>Longitude</label><input type="number" step="0.000001" name="lon" placeholder="117.481900" /></div>
+                <div class="col-md-4"><label>Pit *</label><select id="lok-pit" name="pitId">@foreach (var p in pits) { <option value="@p.Id">@p.Code</option> }</select></div>
+                <div class="col-md-8"><label>Nama Area *</label><input type="text" id="lok-area" name="area" placeholder="Contoh: Waste Dump 09" required /></div>
+                <div class="col-md-6"><label>Sub Area</label><input type="text" id="lok-subarea" name="subArea" placeholder="Contoh: TempuDo 2" /></div>
+                <div class="col-md-6"><label>Blok</label><input type="text" id="lok-blok" name="blok" placeholder="Contoh: Blok R20" /></div>
+                <div class="col-md-6"><label>Luas STL (Ha)</label><input type="number" step="0.0001" id="lok-luas" name="luasStlHa" value="1.50" /></div>
+                <div class="col-md-6"><label>Status Area</label><select id="lok-statusarea" name="statusArea"><option value="PPKH">PPKH</option><option value="APL">APL</option><option value="Non-PPKH">Non-PPKH</option></select></div>
+                <div class="col-md-6"><label>Latitude</label><input type="number" step="0.000001" id="lok-lat" name="lat" placeholder="-2.148200" /></div>
+                <div class="col-md-6"><label>Longitude</label><input type="number" step="0.000001" id="lok-lon" name="lon" placeholder="117.481900" /></div>
                 <div class="col-12 d-flex justify-content-end gap-2 mt-3 pt-2" style="border-top:1px solid var(--border-color);">
                     <button type="button" onclick="document.getElementById('modal-lokasi').style.display='none'" class="btn btn-outline">Batal</button>
                     <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Simpan Lokasi</button>
@@ -267,21 +354,22 @@
     </div>
 </div>
 
-<!-- MODAL TAMBAH NAMA BIBIT -->
+<!-- MODAL TAMBAH / EDIT NAMA BIBIT -->
 <div id="modal-bibit" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
     <div class="sb-card" style="width:100%;max-width:480px;">
         <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
-            <h6 style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-seedling me-1"></i> Tambah Master Nama Bibit</h6>
+            <h6 id="modal-bibit-title" style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-seedling me-1"></i> Tambah Master Nama Bibit</h6>
             <button type="button" onclick="document.getElementById('modal-bibit').style.display='none'" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
         </div>
         <form asp-action="SaveMasterSpesies" method="post" class="monstera-form">
             @Html.AntiForgeryToken()
+            <input type="hidden" id="bibit-id" name="id" value="0" />
             <div class="sb-card-body row g-2">
-                <div class="col-md-4"><label>Kode Bibit *</label><input type="text" name="kodeSpesies" placeholder="SGL" required /></div>
-                <div class="col-md-8"><label>Nama Bibit / Spesies *</label><input type="text" name="namaSpesies" placeholder="Contoh: Sengon Laut" required /></div>
+                <div class="col-md-4"><label>Kode Bibit *</label><input type="text" id="bibit-kode" name="kodeSpesies" placeholder="SGL" required /></div>
+                <div class="col-md-8"><label>Nama Bibit / Spesies *</label><input type="text" id="bibit-nama" name="namaSpesies" placeholder="Contoh: Sengon Laut" required /></div>
                 <div class="col-12">
                     <label>Kategori *</label>
-                    <select name="kategori">
+                    <select id="bibit-kat" name="kategori">
                         <option value="Pionir">Pionir</option>
                         <option value="Primer">Primer</option>
                         <option value="Fruits">Fruits</option>
@@ -297,22 +385,23 @@
     </div>
 </div>
 
-<!-- MODAL TAMBAH PUPUK / MATERIAL -->
+<!-- MODAL TAMBAH / EDIT PUPUK / MATERIAL -->
 <div id="modal-material" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
     <div class="sb-card" style="width:100%;max-width:520px;">
         <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
-            <h6 style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-flask me-1"></i> Tambah Master Pupuk &amp; Material</h6>
+            <h6 id="modal-material-title" style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-flask me-1"></i> Tambah Master Pupuk &amp; Material</h6>
             <button type="button" onclick="document.getElementById('modal-material').style.display='none'" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
         </div>
         <form asp-action="SaveMasterMaterial" method="post" class="monstera-form">
             @Html.AntiForgeryToken()
+            <input type="hidden" id="mat-id" name="id" value="0" />
             <div class="sb-card-body row g-2">
-                <div class="col-md-4"><label>Kode Material *</label><input type="text" name="kodeMaterial" placeholder="NPK" required /></div>
-                <div class="col-md-8"><label>Nama Pupuk / Material *</label><input type="text" name="namaMaterial" placeholder="Contoh: Pupuk NPK Mutiara" required /></div>
-                <div class="col-md-6"><label>Kelas</label><select name="kelas"><option>Pupuk</option><option>Media</option><option>Benih</option><option>Covercrop</option></select></div>
-                <div class="col-md-6"><label>Satuan</label><select name="satuan"><option>Kg</option><option>Pcs</option><option>Sak</option><option>Btg</option></select></div>
-                <div class="col-md-6"><label>Threshold Min (Kritis)</label><input type="number" name="thresholdMin" value="1000" /></div>
-                <div class="col-md-6"><label>Alert Buffer</label><input type="number" name="alertThreshold" value="2000" /></div>
+                <div class="col-md-4"><label>Kode Material *</label><input type="text" id="mat-kode" name="kodeMaterial" placeholder="NPK" required /></div>
+                <div class="col-md-8"><label>Nama Pupuk / Material *</label><input type="text" id="mat-nama" name="namaMaterial" placeholder="Contoh: Pupuk NPK Mutiara" required /></div>
+                <div class="col-md-6"><label>Kelas</label><select id="mat-kelas" name="kelas"><option value="Pupuk">Pupuk</option><option value="Media">Media</option><option value="Benih">Benih</option><option value="Covercrop">Covercrop</option></select></div>
+                <div class="col-md-6"><label>Satuan</label><select id="mat-satuan" name="satuan"><option value="Kg">Kg</option><option value="Pcs">Pcs</option><option value="Sak">Sak</option><option value="Btg">Btg</option></select></div>
+                <div class="col-md-6"><label>Threshold Min (Kritis)</label><input type="number" step="0.01" id="mat-min" name="thresholdMin" value="1000" /></div>
+                <div class="col-md-6"><label>Alert Buffer</label><input type="number" step="0.01" id="mat-alert" name="alertThreshold" value="2000" /></div>
                 <div class="col-12 d-flex justify-content-end gap-2 mt-3 pt-2" style="border-top:1px solid var(--border-color);">
                     <button type="button" onclick="document.getElementById('modal-material').style.display='none'" class="btn btn-outline">Batal</button>
                     <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Simpan Material</button>
@@ -322,18 +411,19 @@
     </div>
 </div>
 
-<!-- MODAL TAMBAH MITRA -->
+<!-- MODAL TAMBAH / EDIT MITRA -->
 <div id="modal-mitra" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
     <div class="sb-card" style="width:100%;max-width:460px;">
         <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
-            <h6 style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-building me-1"></i> Tambah Perusahaan / Mitra</h6>
+            <h6 id="modal-mitra-title" style="margin:0;color:#fff;font-weight:800;"><i class="fa-solid fa-building me-1"></i> Tambah Perusahaan / Mitra</h6>
             <button type="button" onclick="document.getElementById('modal-mitra').style.display='none'" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
         </div>
         <form asp-action="SaveMasterPelaksana" method="post" class="monstera-form">
             @Html.AntiForgeryToken()
+            <input type="hidden" id="mitra-id" name="id" value="0" />
             <div class="sb-card-body row g-2">
-                <div class="col-md-4"><label>Kode *</label><input type="text" name="kodePelaksana" placeholder="MGE" required /></div>
-                <div class="col-md-8"><label>Nama Perusahaan *</label><input type="text" name="namaPelaksana" placeholder="Contoh: PT MEGA GLOBAL ENERGY" required /></div>
+                <div class="col-md-4"><label>Kode *</label><input type="text" id="mitra-kode" name="kodePelaksana" placeholder="MGE" required /></div>
+                <div class="col-md-8"><label>Nama Perusahaan *</label><input type="text" id="mitra-nama" name="namaPelaksana" placeholder="Contoh: PT MEGA GLOBAL ENERGY" required /></div>
                 <div class="col-12 d-flex justify-content-end gap-2 mt-3 pt-2" style="border-top:1px solid var(--border-color);">
                     <button type="button" onclick="document.getElementById('modal-mitra').style.display='none'" class="btn btn-outline">Batal</button>
                     <button type="submit" class="btn btn-primary"><i class="fa-solid fa-save"></i> Simpan Mitra</button>
@@ -360,6 +450,95 @@
                 tr.dataset.sbFilterHidden = (!q || tr.innerText.toLowerCase().includes(q)) ? '0' : '1';
             });
             window.refreshSbPagination(tbl, true);
+        }
+
+        // LOKASI MODAL
+        function openCreateLokasi() {
+            document.getElementById('modal-lokasi-title').innerHTML = '<i class="fa-solid fa-map-pin me-1"></i> Tambah Master Lokasi Reklamasi';
+            document.getElementById('lok-id').value = '0';
+            document.getElementById('lok-area').value = '';
+            document.getElementById('lok-subarea').value = '';
+            document.getElementById('lok-blok').value = '';
+            document.getElementById('lok-luas').value = '1.50';
+            document.getElementById('lok-statusarea').value = 'PPKH';
+            document.getElementById('lok-lat').value = '';
+            document.getElementById('lok-lon').value = '';
+            document.getElementById('modal-lokasi').style.display = 'flex';
+        }
+        function openEditLokasi(btn) {
+            const d = btn.dataset;
+            document.getElementById('modal-lokasi-title').innerHTML = '<i class="fa-solid fa-pen me-1"></i> Edit Lokasi — ' + d.area;
+            document.getElementById('lok-id').value = d.id;
+            if (d.pitid && d.pitid !== '0') document.getElementById('lok-pit').value = d.pitid;
+            document.getElementById('lok-area').value = d.area || '';
+            document.getElementById('lok-subarea').value = d.subarea || '';
+            document.getElementById('lok-blok').value = d.blok || '';
+            document.getElementById('lok-luas').value = d.luas || '0';
+            document.getElementById('lok-statusarea').value = d.statusarea || 'PPKH';
+            document.getElementById('lok-lat').value = d.lat || '';
+            document.getElementById('lok-lon').value = d.lon || '';
+            document.getElementById('modal-lokasi').style.display = 'flex';
+        }
+
+        // BIBIT MODAL
+        function openCreateBibit() {
+            document.getElementById('modal-bibit-title').innerHTML = '<i class="fa-solid fa-seedling me-1"></i> Tambah Master Nama Bibit';
+            document.getElementById('bibit-id').value = '0';
+            document.getElementById('bibit-kode').value = '';
+            document.getElementById('bibit-nama').value = '';
+            document.getElementById('bibit-kat').value = 'Pionir';
+            document.getElementById('modal-bibit').style.display = 'flex';
+        }
+        function openEditBibit(btn) {
+            const d = btn.dataset;
+            document.getElementById('modal-bibit-title').innerHTML = '<i class="fa-solid fa-pen me-1"></i> Edit Nama Bibit — ' + d.nama;
+            document.getElementById('bibit-id').value = d.id;
+            document.getElementById('bibit-kode').value = d.kode || '';
+            document.getElementById('bibit-nama').value = d.nama || '';
+            document.getElementById('bibit-kat').value = d.kat || 'Pionir';
+            document.getElementById('modal-bibit').style.display = 'flex';
+        }
+
+        // MATERIAL MODAL
+        function openCreateMaterial() {
+            document.getElementById('modal-material-title').innerHTML = '<i class="fa-solid fa-flask me-1"></i> Tambah Master Pupuk &amp; Material';
+            document.getElementById('mat-id').value = '0';
+            document.getElementById('mat-kode').value = '';
+            document.getElementById('mat-nama').value = '';
+            document.getElementById('mat-kelas').value = 'Pupuk';
+            document.getElementById('mat-satuan').value = 'Kg';
+            document.getElementById('mat-min').value = '1000';
+            document.getElementById('mat-alert').value = '2000';
+            document.getElementById('modal-material').style.display = 'flex';
+        }
+        function openEditMaterial(btn) {
+            const d = btn.dataset;
+            document.getElementById('modal-material-title').innerHTML = '<i class="fa-solid fa-pen me-1"></i> Edit Pupuk / Material — ' + d.nama;
+            document.getElementById('mat-id').value = d.id;
+            document.getElementById('mat-kode').value = d.kode || '';
+            document.getElementById('mat-nama').value = d.nama || '';
+            document.getElementById('mat-kelas').value = d.kelas || 'Pupuk';
+            document.getElementById('mat-satuan').value = d.satuan || 'Kg';
+            document.getElementById('mat-min').value = d.min || '0';
+            document.getElementById('mat-alert').value = d.alert || '0';
+            document.getElementById('modal-material').style.display = 'flex';
+        }
+
+        // MITRA MODAL
+        function openCreateMitra() {
+            document.getElementById('modal-mitra-title').innerHTML = '<i class="fa-solid fa-building me-1"></i> Tambah Perusahaan / Mitra';
+            document.getElementById('mitra-id').value = '0';
+            document.getElementById('mitra-kode').value = '';
+            document.getElementById('mitra-nama').value = '';
+            document.getElementById('modal-mitra').style.display = 'flex';
+        }
+        function openEditMitra(btn) {
+            const d = btn.dataset;
+            document.getElementById('modal-mitra-title').innerHTML = '<i class="fa-solid fa-pen me-1"></i> Edit Perusahaan / Mitra — ' + d.kode;
+            document.getElementById('mitra-id').value = d.id;
+            document.getElementById('mitra-kode').value = d.kode || '';
+            document.getElementById('mitra-nama').value = d.nama || '';
+            document.getElementById('modal-mitra').style.display = 'flex';
         }
     </script>
 }

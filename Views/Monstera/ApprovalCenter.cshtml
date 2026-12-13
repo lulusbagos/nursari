@@ -309,13 +309,22 @@
 
                             <div class="d-grid gap-2">
                                 <button type="submit" name="actionType" value="VERIFY" class="btn btn-primary" style="background:#0284C7;">
-                                    <i class="fa-solid fa-user-check"></i> Verify SPV (Lanjut ke Tahap Berikutnya)
+                                    <i class="fa-solid fa-user-check"></i> Verifikasi SPV (Lanjut ke Approval 1 Supt. Enviro)
+                                </button>
+                                <button type="submit" name="actionType" value="APPROVE_L1" class="btn btn-primary" style="background:#6366F1;">
+                                    <i class="fa-solid fa-stamp"></i> Approval 1 — Supt. Enviro (Lanjut ke Manager)
                                 </button>
                                 <button type="submit" name="actionType" value="APPROVE" class="btn btn-primary">
-                                    <i class="fa-solid fa-check-double"></i> Final Approve (Publish ke Dashboard &amp; Excel)
+                                    <i class="fa-solid fa-check-double"></i> Approval 2 — Manager Enviro (Finish / Auto-Dispatch)
+                                </button>
+                                <button type="submit" id="btn-nursery-prepare" name="actionType" value="PREPARE" class="btn btn-outline" style="display:none;color:var(--primary-green);border-color:var(--primary-green);">
+                                    <i class="fa-solid fa-box-open"></i> Pengawas Nursery: Bibit/Material Siap Diambil
+                                </button>
+                                <button type="submit" id="btn-nursery-complete" name="actionType" value="COMPLETE" class="btn btn-outline" style="display:none;color:#059669;border-color:#059669;">
+                                    <i class="fa-solid fa-handshake"></i> Serah Terima Selesai (Finish)
                                 </button>
                                 <button type="submit" name="actionType" value="REJECT" class="btn btn-outline" style="color:#DC2626;border-color:rgba(220,38,38,0.35);">
-                                    <i class="fa-solid fa-xmark"></i> Reject / Kembalikan untuk Revisi
+                                    <i class="fa-solid fa-xmark"></i> Reject with Note (+ Notifikasi Revisi)
                                 </button>
                             </div>
                         </form>
@@ -344,27 +353,35 @@
             document.getElementById('insp-form-modul').value = d.modul;
             document.getElementById('insp-form-id').value = d.id;
 
-            // Stepper 4 tahap
+            // Stepper sesuai PDF Flow Process Verifikasi (Hal 5 & 6)
             const st = d.status || '';
             const isReq = d.modul === 'PERMINTAAN_BIBIT';
             const s2Done = ['VERIFIED_SPV', 'APPROVED_L1', 'APPROVED', 'MENUNGGU_PENYIAPAN', 'SIAP_DIAMBIL', 'COMPLETED'].includes(st);
-            const s3Done = ['APPROVED_L1', 'APPROVED', 'SIAP_DIAMBIL', 'COMPLETED'].includes(st);
-            const s4Done = ['APPROVED', 'COMPLETED'].includes(st);
+            const s3Done = ['APPROVED_L1', 'APPROVED', 'MENUNGGU_PENYIAPAN', 'SIAP_DIAMBIL', 'COMPLETED'].includes(st);
+            const s4Done = ['APPROVED', 'MENUNGGU_PENYIAPAN', 'SIAP_DIAMBIL', 'COMPLETED'].includes(st);
+            const s5Done = ['SIAP_DIAMBIL', 'COMPLETED'].includes(st);
+            const s6Done = ['COMPLETED'].includes(st);
 
             const steps = isReq ? [
-                { t: '1. Pemohon', s: d.createdBy || 'Input', cls: 'done' },
-                { t: '2. SPV', s: s2Done ? (d.verifiedBy || d.spvNama || 'Verified') : 'Menunggu', cls: s2Done ? 'done' : 'current' },
-                { t: '3. Penyiapan', s: s3Done ? (d.picLapangan || 'Siap Ambil') : (s2Done ? 'Proses' : '-'), cls: s3Done ? 'done' : (s2Done ? 'current' : '') },
-                { t: '4. Selesai', s: s4Done ? (d.approvedAt || 'Serah Terima') : '-', cls: s4Done ? 'done' : '' }
+                { t: '1. Input', s: d.createdBy || 'Karyawan', cls: 'done' },
+                { t: '2. Verif SPV', s: s2Done ? (d.verifiedBy || d.spvNama || 'Verified') : 'Menunggu', cls: s2Done ? 'done' : 'current' },
+                { t: '3. Appr 1 (Supt)', s: s3Done ? 'Supt. Enviro' : (s2Done ? 'Review' : '-'), cls: s3Done ? 'done' : (s2Done ? 'current' : '') },
+                { t: '4. Appr 2 (Mgr)', s: s4Done ? (d.approvedL1By || 'Auto Dispatch') : (s3Done ? 'Sign-Off' : '-'), cls: s4Done ? 'done' : (s3Done ? 'current' : '') },
+                { t: '5. Work Order', s: s5Done ? (d.picLapangan || 'Siap Ambil') : (s4Done ? 'Penyiapan' : '-'), cls: s5Done ? 'done' : (s4Done ? 'current' : '') },
+                { t: '6. Serah Terima', s: s6Done ? (d.approvedAt || 'Finish') : (s5Done ? 'Dokumentasi' : '-'), cls: s6Done ? 'done' : (s5Done ? 'current' : '') }
             ] : [
-                { t: '1. Pengawas', s: d.createdBy || 'Input', cls: 'done' },
-                { t: '2. SPV', s: s2Done ? (d.verifiedBy || d.spvNama || 'Verified') : 'Menunggu', cls: s2Done ? 'done' : 'current' },
-                { t: '3. Supt (L1)', s: s3Done ? (d.approvedL1By || 'Approved') : (s2Done ? 'Review' : '-'), cls: s3Done ? 'done' : (s2Done ? 'current' : '') },
-                { t: '4. Manager', s: s4Done ? (d.approvedL2By || 'Live') : '-', cls: s4Done ? 'done' : '' }
+                { t: '1. Input', s: d.createdBy || 'Pengawas', cls: 'done' },
+                { t: '2. Verif SPV', s: s2Done ? (d.verifiedBy || d.spvNama || 'Verified') : 'Menunggu', cls: s2Done ? 'done' : 'current' },
+                { t: '3. Appr 1 (Supt)', s: s3Done ? (d.approvedL1By || 'Supt. Enviro') : (s2Done ? 'Review' : '-'), cls: s3Done ? 'done' : (s2Done ? 'current' : '') },
+                { t: '4. Appr 2 (Mgr)', s: s4Done ? (d.approvedL2By || 'Finish') : (s3Done ? 'Sign-Off' : '-'), cls: s4Done ? 'done' : (s3Done ? 'current' : '') }
             ];
 
             const stepper = document.getElementById('insp-stepper');
+            stepper.style.gridTemplateColumns = isReq ? 'repeat(3, 1fr)' : 'repeat(4, 1fr)';
             stepper.innerHTML = steps.map(x => `<div class="step-node ${x.cls}"><b>${x.t}</b><br/><span style="font-size:10px;">${x.s}</span></div>`).join('');
+
+            document.getElementById('btn-nursery-prepare').style.display = isReq ? 'block' : 'none';
+            document.getElementById('btn-nursery-complete').style.display = isReq ? 'block' : 'none';
 
             // Bukti Gambar & Lampiran
             const fotoWrap = document.getElementById('insp-foto-wrap');

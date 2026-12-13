@@ -23,6 +23,9 @@
                 </p>
             </div>
             <div class="d-flex gap-2 align-items-center flex-wrap">
+                <button type="button" onclick="openImportMapModal()" class="btn btn-outline">
+                    <i class="fa-solid fa-file-import"></i> Import Peta (.shp / .zip / .geojson)
+                </button>
                 <button type="button" onclick="openPolygonModal()" class="btn btn-primary">
                     <i class="fa-solid fa-draw-polygon"></i> Tambah Poligon / Titik Koordinat
                 </button>
@@ -75,6 +78,9 @@
                         </button>
                         <button type="button" onclick="exportGeoJson()" class="btn btn-outline" style="padding:4px 9px;font-size:11px;" title="Export GeoJSON">
                             <i class="fa-solid fa-download"></i> GeoJSON
+                        </button>
+                        <button type="button" onclick="exportKml()" class="btn btn-outline" style="padding:4px 9px;font-size:11px;" title="Export KML (Google Earth)">
+                            <i class="fa-solid fa-earth-asia"></i> KML
                         </button>
                     </div>
                 </div>
@@ -306,7 +312,51 @@
     </div>
 </div>
 
+<!-- MODAL IMPORT PETA (SHAPEFILE .SHP/.ZIP / GEOJSON) -->
+<div id="modal-import-map" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);z-index:1050;align-items:center;justify-content:center;padding:16px;">
+    <div class="sb-card" style="width:100%;max-width:560px;">
+        <div class="sb-card-header" style="background:linear-gradient(135deg,#059669 0%,#10B981 100%);color:#fff;">
+            <h6 style="margin:0;font-size:15px;font-weight:800;color:#fff;">
+                <i class="fa-solid fa-file-import me-1"></i> Import Peta Revegetasi / STL
+            </h6>
+            <button type="button" onclick="closeImportMapModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
+        </div>
+        <div class="sb-card-body monstera-form">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label>Target Layer Peta</label>
+                    <select id="import-layer-type">
+                        <option value="reveg">Revegetasi</option>
+                        <option value="stl">STL (Siap Tanam)</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label>Mode Import</label>
+                    <select id="import-mode">
+                        <option value="append">Tambahkan ke Peta</option>
+                        <option value="replace">Ganti Poligon Sebelumnya</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label>Pilih File Peta (<code>.zip</code> Shapefile, <code>.geojson</code>/<code>.json</code>, atau pilih sekaligus <code>.shp + .dbf + .prj</code>) *</label>
+                    <input type="file" id="import-map-files" multiple accept=".zip,.geojson,.json,.shp,.dbf,.prj,.shx,.cpg" />
+                    <div style="font-size:11.5px;color:var(--text-light);margin-top:6px;">
+                        Mendukung proyeksi otomatis dari <code>.prj</code> (misal UTM 50N &rarr; WGS84) dan atribut <code>NAMA_BLOK</code>, <code>TH._REVEGE</code>, <code>STATUS_KAW</code>.
+                    </div>
+                </div>
+            </div>
+            <div id="import-status-msg" style="display:none;margin-top:12px;padding:10px;border-radius:8px;font-size:12px;"></div>
+            <div class="d-flex justify-content-end gap-2 mt-4 pt-3" style="border-top:1px solid var(--border-color);">
+                <button type="button" onclick="closeImportMapModal()" class="btn btn-outline">Batal</button>
+                <button type="button" onclick="processMapImport()" class="btn btn-primary"><i class="fa-solid fa-upload"></i> Import &amp; Tampilkan</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://unpkg.com/shpjs@4.0.4/dist/shp.min.js"></script>
     <script>
         // ================= WEBGIS POLYGON & COORDINATE MANAGER =================
         let webgisMap, satLayer, osmLayer, stlGroup, revegGroup, captureGroup;
@@ -322,17 +372,159 @@
 
         function getStoredPolygons() {
             try {
-                const raw = localStorage.getItem('monstera_webgis_polygons');
+                const raw = localStorage.getItem('monstera_webgis_polygons_v2');
                 if (raw) return JSON.parse(raw);
             } catch {}
-            return defaultPolygons;
+            return [];
         }
 
         function saveStoredPolygons(list) {
-            localStorage.setItem('monstera_webgis_polygons', JSON.stringify(list));
+            localStorage.setItem('monstera_webgis_polygons_v2', JSON.stringify(list));
         }
 
-        function renderPolygons() {
+        function calcPolygonHa(coords) {
+            if (!coords || coords.length < 3) return 0;
+            const R = 6378137;
+            let area = 0;
+            for (let i = 0; i < coords.length; i++) {
+                const p1 = coords[i];
+                const p2 = coords[(i + 1) % coords.length];
+                const lon1 = p1[1] * Math.PI / 180, lat1 = p1[0] * Math.PI / 180;
+                const lon2 = p2[1] * Math.PI / 180, lat2 = p2[0] * Math.PI / 180;
+                area += (lon2 - lon1) * (2 + Math.sin(lat1) + Math.sin(lat2));
+            }
+            return Math.abs(area * R * R / 2.0) / 10000.0;
+        }
+
+        function geoJsonFeatureToItem(feat, layerType, prefix) {
+            if (!feat || !feat.geometry) return null;
+            let ring = null;
+            if (feat.geometry.type === 'Polygon' && feat.geometry.coordinates.length > 0) {
+                ring = feat.geometry.coordinates[0].map(c => [c[1], c[0]]);
+            } else if (feat.geometry.type === 'MultiPolygon' && feat.geometry.coordinates.length > 0) {
+                ring = feat.geometry.coordinates[0][0].map(c => [c[1], c[0]]);
+            }
+            if (!ring || ring.length < 3) return null;
+
+            const p = feat.properties || {};
+            const blokName = p.NAMA_BLOK || p.NAME || p.name || p.Blok || 'Blok Peta';
+            const thnRev = p['TH._REVEGE'] || p.TH_REVEGE || p['TH._REKLAM'] || '';
+            const statusKaw = p.STATUS_KAW || p.status || 'PPKH';
+            const mapName = p.MAP_NAME ? ` (${p.MAP_NAME.replace('.shp', '')})` : '';
+            const ha = calcPolygonHa(ring);
+
+            return {
+                id: `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                type: layerType || 'reveg',
+                name: `Blok ${blokName}${mapName}`,
+                pit: p.PIT || 'IPD T6',
+                luas: `${ha.toFixed(2)} Ha`,
+                status: `${statusKaw}${thnRev ? ' • Thn ' + thnRev : ''}`,
+                coords: ring
+            };
+        }
+
+        async function loadDefaultVegetationShapefileIfEmpty() {
+            const existing = getStoredPolygons();
+            if (existing.length > 0) {
+                renderPolygons();
+                return;
+            }
+            try {
+                const res = await fetch('/data/vegetation_ipdt6.geojson');
+                if (res.ok) {
+                    const fc = await res.json();
+                    const imported = (fc.features || [])
+                        .map(f => geoJsonFeatureToItem(f, 'reveg', 'ipdt6'))
+                        .filter(Boolean);
+                    if (imported.length > 0) {
+                        saveStoredPolygons(imported);
+                        renderPolygons(true);
+                        return;
+                    }
+                }
+            } catch (e) { console.warn(e); }
+            saveStoredPolygons(defaultPolygons);
+            renderPolygons(true);
+        }
+
+        function openImportMapModal() {
+            document.getElementById('import-status-msg').style.display = 'none';
+            document.getElementById('import-map-files').value = '';
+            document.getElementById('modal-import-map').style.display = 'flex';
+        }
+        function closeImportMapModal() {
+            document.getElementById('modal-import-map').style.display = 'none';
+        }
+
+        async function processMapImport() {
+            const files = Array.from(document.getElementById('import-map-files').files || []);
+            const statusEl = document.getElementById('import-status-msg');
+            if (!files.length) {
+                statusEl.style.cssText = 'display:block;background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;padding:10px;border-radius:8px;';
+                statusEl.textContent = 'Pilih minimal 1 file peta (.zip, .geojson, atau .shp + .dbf + .prj).';
+                return;
+            }
+
+            try {
+                const layerType = document.getElementById('import-layer-type').value;
+                const mode = document.getElementById('import-mode').value;
+                let geojson = null;
+
+                if (files.length === 1 && /\.(geojson|json)$/i.test(files[0].name)) {
+                    geojson = JSON.parse(await files[0].text());
+                } else if (files.length === 1 && /\.zip$/i.test(files[0].name)) {
+                    const buf = await files[0].arrayBuffer();
+                    geojson = await shp(buf);
+                } else {
+                    const zip = new JSZip();
+                    for (const f of files) {
+                        zip.file(f.name, await f.arrayBuffer());
+                    }
+                    const zipBuf = await zip.generateAsync({ type: 'arraybuffer' });
+                    geojson = await shp(zipBuf);
+                }
+
+                const collections = Array.isArray(geojson) ? geojson : [geojson];
+                const newItems = [];
+                collections.forEach(fc => {
+                    (fc.features || []).forEach(feat => {
+                        const item = geoJsonFeatureToItem(feat, layerType, 'imp');
+                        if (item) newItems.push(item);
+                    });
+                });
+
+                if (!newItems.length) {
+                    throw new Error('Tidak ada poligon yang ditemukan dalam file peta.');
+                }
+
+                const finalList = mode === 'replace' ? newItems : [...newItems, ...getStoredPolygons()];
+                saveStoredPolygons(finalList);
+                renderPolygons(true);
+                closeImportMapModal();
+            } catch (err) {
+                statusEl.style.cssText = 'display:block;background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;padding:10px;border-radius:8px;';
+                statusEl.textContent = 'Gagal membaca peta: ' + (err.message || err);
+            }
+        }
+
+        function exportKml() {
+            const list = getStoredPolygons();
+            const placemarks = list.map(b => {
+                const coordStr = [...b.coords, b.coords[0]].map(c => `${c[1]},${c[0]},0`).join(' ');
+                return `<Placemark><name>${b.name}</name><description>Pit: ${b.pit} | Luas: ${b.luas} | ${b.status}</description><Polygon><outerBoundaryIs><LinearRing><coordinates>${coordStr}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
+            }).join('\n');
+            const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.com/kml/2.2"><Document><name>Nursari WebGIS</name>${placemarks}</Document></kml>`;
+            const blob = new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `WebGIS_Nursari_${new Date().toISOString().slice(0,10)}.kml`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function renderPolygons(fitAll = false) {
             stlGroup.clearLayers();
             revegGroup.clearLayers();
             const list = getStoredPolygons();
@@ -340,13 +532,16 @@
 
             const container = document.getElementById('polygon-list-container');
             container.innerHTML = '';
+            const allBounds = L.latLngBounds();
 
             list.forEach(b => {
                 const color = b.type === 'stl' ? '#3B82F6' : '#10B981';
-                const poly = L.polygon(b.coords, { color: color, fillColor: color, fillOpacity: 0.35, weight: 2 });
+                const poly = L.polygon(b.coords, { color: color, fillColor: color, fillOpacity: 0.38, weight: 2 });
                 poly.bindPopup(`<b>${b.name}</b><br/>Pit: ${b.pit}<br/>Luas: <b>${b.luas}</b><br/>Status: ${b.status}<br/><small>${b.coords.length} titik koordinat</small>`);
+                poly.bindTooltip(b.name.replace('Blok ', ''), { permanent: false, direction: 'center' });
                 if (b.type === 'stl') poly.addTo(stlGroup);
                 else poly.addTo(revegGroup);
+                allBounds.extend(poly.getBounds());
 
                 const card = document.createElement('div');
                 card.style.cssText = 'padding:10px 12px;border:1px solid var(--border-color);border-left:4px solid ' + color + ';border-radius:8px;background:var(--bg-gray);cursor:pointer;';
@@ -367,6 +562,10 @@
                 };
                 container.appendChild(card);
             });
+
+            if (fitAll && allBounds.isValid()) {
+                webgisMap.fitBounds(allBounds, { padding: [30, 30] });
+            }
         }
 
         function toggleClickCapture() {
@@ -607,7 +806,7 @@
                 document.getElementById('cap-preview').textContent = capturedPoints.map((p, i) => `#${i+1}: ${p[0].toFixed(5)}, ${p[1].toFixed(5)}`).join(' | ');
             });
 
-            renderPolygons();
+            loadDefaultVegetationShapefileIfEmpty();
             applyPlotFilter(true);
         });
     </script>

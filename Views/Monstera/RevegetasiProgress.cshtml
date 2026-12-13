@@ -7,6 +7,7 @@
     var lokasiList = ViewBag.LokasiList as List<Nursari.Models.MasterItemDto> ?? new();
     var pekerjaanList = ViewBag.PekerjaanList as List<Nursari.Models.MasterItemDto> ?? new();
     var spesiesList = ViewBag.SpesiesList as List<Nursari.Models.MasterItemDto> ?? new();
+    var materialList = ViewBag.MaterialList as List<Nursari.Models.MasterItemDto> ?? new();
 
     var totalLaporan = Model.Count;
     var totalLuas = Model.Sum(x => x.LuasDikerjakanHa);
@@ -253,7 +254,7 @@
             <button type="button" onclick="closeRevegModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
         </div>
 
-        <form asp-action="CreateRevegetasiHarian" method="post" class="monstera-form">
+        <form asp-action="CreateRevegetasiHarian" method="post" enctype="multipart/form-data" class="monstera-form">
             @Html.AntiForgeryToken()
             <input type="hidden" id="rev-submit-mode" name="submitMode" value="SUBMIT" />
             <input type="hidden" id="rev-crew-names" name="crew" value="Crew 1" />
@@ -294,12 +295,21 @@
                                 }
                             </select>
                         </div>
-                        <div class="col-md-8">
-                            <label>Area / Sub-Area / Blok STL *</label>
-                            <select id="mrev-lokasi" name="lokasiId" required>
+                        <div class="col-md-4">
+                            <label>Area / Sub-Area *</label>
+                            <select id="mrev-lokasi" name="lokasiId" onchange="syncRevegBlok()" required>
                                 @foreach (var l in lokasiList)
                                 {
-                                    <option value="@l.Id" data-pit="@l.Code">@l.Code &bull; @l.Name</option>
+                                    <option value="@l.Id" data-pit="@l.Code" data-blok="@l.Extra">@l.Code &bull; @l.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label>Blok *</label>
+                            <select id="mrev-blok">
+                                @foreach (var l in lokasiList)
+                                {
+                                    <option value="@l.Id">@(string.IsNullOrWhiteSpace(l.Extra) ? l.Name : l.Extra)</option>
                                 }
                             </select>
                         </div>
@@ -313,7 +323,14 @@
                         <span class="fw-bold" style="font-size:14px;">Perusahaan &amp; Penanggung Jawab Lapangan</span>
                     </div>
                     <div class="row g-2">
-                        <div class="col-12" style="position:relative;">
+                        <div class="col-md-6">
+                            <label>Team *</label>
+                            <select name="team">
+                                <option value="Tim 1">Tim 1</option>
+                                <option value="Tim 2">Tim 2</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6" style="position:relative;">
                             <label>Perusahaan Pelaksana *</label>
                             <input type="text" id="mrev-perusahaan" name="perusahaan" autocomplete="off" placeholder="Ketik untuk pilih perusahaan..." oninput="searchRevCompany(this.value)" onfocus="searchRevCompany(this.value)" required />
                             <div id="mrev-perusahaan-dd" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:180px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
@@ -324,69 +341,110 @@
                             <div id="mrev-pic-dd" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:180px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
                             <div id="mrev-pic-chips" class="d-flex flex-wrap gap-1 mt-2"></div>
                         </div>
-                        <div class="col-md-6">
-                            <label>Jumlah Pekerja</label>
-                            <input type="number" id="mrev-jml-pekerja" name="jumlahPekerja" min="0" value="1" />
-                        </div>
-                        <div class="col-md-6">
-                            <label>Jam Kerja</label>
-                            <input type="number" step="0.5" name="jamKerja" value="8.0" />
-                        </div>
                     </div>
                 </div>
 
-                <!-- SECTION C: DETAIL PEKERJAAN & SPESIES -->
+                <!-- SECTION C: DETAIL PEKERJAAN & SPESIES (PDF PAGE 1) -->
                 <div class="p-3 mb-3" style="border:1px solid var(--border-color);border-radius:12px;background:var(--bg-gray);">
                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                         <div class="d-flex align-items-center gap-2">
                             <span class="section-badge">C</span>
-                            <span class="fw-bold" style="font-size:14px;">Detail Pekerjaan &amp; Spesies</span>
+                            <span class="fw-bold" style="font-size:14px;">Detail Pekerjaan, Aktivitas &amp; Spesies</span>
                         </div>
                         <div class="pill-toggle">
                             <button type="button" class="pill-toggle-btn active" onclick="filterSpeciesCategory('', this)">Semua</button>
                             <button type="button" class="pill-toggle-btn" onclick="filterSpeciesCategory('Pionir', this)">Pionir</button>
                             <button type="button" class="pill-toggle-btn" onclick="filterSpeciesCategory('Primer', this)">Primer</button>
                             <button type="button" class="pill-toggle-btn" onclick="filterSpeciesCategory('Fruits', this)">Fruits</button>
+                            <button type="button" class="pill-toggle-btn" onclick="filterSpeciesCategory('Material', this)">Material</button>
                         </div>
                     </div>
 
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-8">
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
                             <label>Jenis Pekerjaan *</label>
-                            <select name="pekerjaanId" required>
+                            <select id="mrev-jenis-pek" name="pekerjaanId" onchange="updateDetailAktivitasOptions()" required>
                                 @foreach (var j in pekerjaanList)
                                 {
                                     <option value="@j.Id">@j.Name</option>
                                 }
                             </select>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                             <label>Luas Pekerjaan (Ha) *</label>
                             <input type="number" step="0.01" name="luasDikerjakanHa" placeholder="Contoh: 0.93" required />
+                        </div>
+                    </div>
+
+                    <!-- DETAIL AKTIVITAS DINAMIS -->
+                    <div id="mrev-aktivitas-rows" class="d-flex flex-column gap-2 mb-2">
+                        <div class="row g-2 align-items-end mrev-akt-row">
+                            <div class="col-12">
+                                <label>Detail Aktivitas #1</label>
+                                <select name="detailAktivitas" class="mrev-akt-select"></select>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="addAktivitasRow()" class="btn btn-outline mb-3" style="padding:4px 11px;font-size:11.5px;color:var(--info-blue);border-color:var(--info-blue);">
+                        <i class="fa-solid fa-circle-plus"></i> Tambahkan Baris Aktivitas
+                    </button>
+
+                    <!-- JAM KERJA (START-FINISH), JUMLAH CREW, HASIL KERJA -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-3 col-6">
+                            <label>Jam Mulai</label>
+                            <input type="time" name="jamStart" value="07:00" />
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <label>Jam Selesai</label>
+                            <input type="time" name="jamFinish" value="15:00" />
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <label>Jumlah Crew</label>
+                            <input type="number" id="mrev-jml-pekerja" name="jumlahPekerja" min="0" value="1" />
+                        </div>
+                        <div class="col-md-3 col-6">
+                            <label>Hasil Kerja</label>
+                            <input type="text" name="hasilKerja" placeholder="Contoh: 250 Btg / 100%" />
                         </div>
                     </div>
 
                     <div id="mrev-species-rows" class="d-flex flex-column gap-2">
                         <div class="row g-2 align-items-end mrev-sp-row">
                             <div class="col-8">
-                                <label>Spesies #1</label>
+                                <label>Spesies / Jenis #1</label>
                                 <select name="spesiesIds" class="mrev-sp-select">
-                                    <option value="0">-- Pilih Spesies --</option>
+                                    <option value="0">-- Pilih Spesies / Material --</option>
                                     @foreach (var s in spesiesList)
                                     {
                                         <option value="@s.Id" data-kat="@s.Extra">@s.Name (@s.Extra)</option>
                                     }
+                                    @foreach (var m in materialList)
+                                    {
+                                        <option value="0" data-kat="Material" disabled>[Material] @m.Name (@m.Extra)</option>
+                                    }
                                 </select>
                             </div>
                             <div class="col-4">
-                                <label>Jumlah (Btg)</label>
-                                <input type="number" name="jumlahBibits" min="0" placeholder="Btg" />
+                                <label>Jumlah</label>
+                                <input type="number" name="jumlahBibits" min="0" placeholder="Btg / Kg" />
                             </div>
                         </div>
                     </div>
-                    <button type="button" onclick="addRevegSpeciesRow()" class="btn btn-outline mt-2" style="padding:5px 12px;font-size:12px;color:var(--primary-green);border-color:var(--primary-green);">
-                        <i class="fa-solid fa-circle-plus"></i> Tambah Baris Spesies
+                    <button type="button" onclick="addRevegSpeciesRow()" class="btn btn-outline mt-2 mb-3" style="padding:5px 12px;font-size:12px;color:var(--primary-green);border-color:var(--primary-green);">
+                        <i class="fa-solid fa-circle-plus"></i> Tambahkan Baris Spesies
                     </button>
+
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label>Aktivitas Tambahan / Catatan &amp; Cuaca</label>
+                            <input type="text" name="catatanTambahan" placeholder="Isi manual aktivitas tambahan &amp; kondisi cuaca..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label>Foto / Dokumentasi (Peta / Form Laporan / Timesheet)</label>
+                            <input type="file" name="fotoDokumentasi" accept="image/*,.pdf" />
+                        </div>
+                    </div>
                 </div>
 
                 <!-- SECTION D: ATASAN / PENYETUJU (APPROVAL) -->
@@ -422,8 +480,55 @@
 
 @section Scripts {
     <script>
+        function syncRevegBlok() {
+            const lok = document.getElementById('mrev-lokasi').value;
+            const blk = document.getElementById('mrev-blok');
+            if (blk && lok) blk.value = lok;
+        }
+
+        const aktivitasMap = {
+            'pionir': ['Penaburan dolomit', 'Pemasangan patok tanam (Ajir)', 'Pembuatan lubang tanam', 'Penanaman tanaman pionir', 'Penanaman covercrop'],
+            'pengkayaan': ['Pembersihan/penyiangan jalur tanam', 'Pemasangan patok tanam (Ajir)', 'Pembuatan lubang tanam', 'Penanaman tanaman buah', 'Penanaman tanaman primer sisipan'],
+            'tahap iv': ['Pembukaan jalur', 'Pembersihan/penyiangan jalur tanam', 'Pendangiran/pembuatan piringan', 'Pemupukan tanaman', 'Penyulaman'],
+            'tahap v': ['Pembukaan jalur', 'Pembersihan/penyiangan jalur tanam', 'Penyulaman'],
+            'tahap vi': ['Pembukaan jalur', 'Pembersihan/penyiangan jalur tanam', 'Pendangiran/pembuatan piringan', 'Pemupukan tanaman', 'Penanaman covercrop', 'Penyulaman'],
+            'pemeliharaan': ['Pembersihan/penyiangan jalur tanam', 'Pendangiran/pembuatan piringan', 'Pemupukan tanaman', 'Penanaman covercrop', 'Penyulaman']
+        };
+
+        function updateDetailAktivitasOptions() {
+            const sel = document.getElementById('mrev-jenis-pek');
+            const txt = (sel.options[sel.selectedIndex]?.text || '').toLowerCase();
+            let opts = aktivitasMap['pionir'];
+            if (txt.includes('pengkayaan') || txt.includes('primer')) opts = aktivitasMap['pengkayaan'];
+            else if (txt.includes('vi') || txt.includes('6')) opts = aktivitasMap['tahap vi'];
+            else if (txt.includes('iv') || txt.includes('4')) opts = aktivitasMap['tahap iv'];
+            else if (txt.includes('v') || txt.includes('5')) opts = aktivitasMap['tahap v'];
+            else if (txt.includes('pemeliharaan') || txt.includes('p1') || txt.includes('p2')) opts = aktivitasMap['pemeliharaan'];
+
+            const html = opts.map(o => `<option value="${o}">${o}</option>`).join('');
+            document.querySelectorAll('.mrev-akt-select').forEach(s => { s.innerHTML = html; });
+        }
+
+        function addAktivitasRow() {
+            const wrap = document.getElementById('mrev-aktivitas-rows');
+            const idx = wrap.querySelectorAll('.mrev-akt-row').length + 1;
+            const firstSel = wrap.querySelector('.mrev-akt-select');
+            const row = document.createElement('div');
+            row.className = 'row g-2 align-items-end mrev-akt-row';
+            row.innerHTML = `
+                <div class="col-11"><label>Detail Aktivitas #${idx}</label><select name="detailAktivitas" class="mrev-akt-select">${firstSel.innerHTML}</select></div>
+                <div class="col-1"><button type="button" onclick="this.closest('.mrev-akt-row').remove()" class="btn btn-outline w-100" style="padding:7px 4px;color:#DC2626;">&times;</button></div>
+            `;
+            wrap.appendChild(row);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            updateDetailAktivitasOptions();
+        });
+
         function openRevegModal() {
             document.getElementById('modal-reveg').style.display = 'flex';
+            updateDetailAktivitasOptions();
         }
         function closeRevegModal() {
             document.getElementById('modal-reveg').style.display = 'none';

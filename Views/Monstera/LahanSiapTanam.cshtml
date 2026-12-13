@@ -304,7 +304,7 @@
             <button type="button" onclick="closeStlModal()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:28px;height:28px;border-radius:8px;font-size:16px;cursor:pointer;">&times;</button>
         </div>
 
-        <form asp-action="SaveLahanSiapTanam" method="post" class="monstera-form">
+        <form asp-action="SaveLahanSiapTanam" method="post" enctype="multipart/form-data" class="monstera-form">
             @Html.AntiForgeryToken()
             <input type="hidden" id="stl-baId" name="baId" value="0" />
             <input type="hidden" id="stl-lokasiId" name="lokasiId" value="0" />
@@ -383,8 +383,16 @@
                                     <input type="text" id="stl-remarks" name="remarks" placeholder="Contoh: WD09 RL 230 tahap 2" />
                                 </div>
                                 <div class="col-12">
-                                    <label>Catatan</label>
+                                    <label>Catatan / Keterangan</label>
                                     <input type="text" id="stl-note" name="note" placeholder="Catatan tambahan (opsional)" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Foto / Dokumentasi (Input Form STL)</label>
+                                    <input type="file" name="fotoStl" accept="image/*,.pdf" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label>Shapefile (Input Shapefile STL Final)</label>
+                                    <input type="file" name="shapefileStl" accept=".zip,.shp,.geojson,.json" />
                                 </div>
                             </div>
                         </div>

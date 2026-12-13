@@ -586,12 +586,29 @@ namespace Nursari.Controllers
             string? note,
             decimal? lat,
             decimal? lon,
-            string? geojsonBoundary)
+            string? geojsonBoundary,
+            IFormFile? fotoStl,
+            IFormFile? shapefileStl)
         {
             if (string.IsNullOrWhiteSpace(area) || luasFinalHa <= 0)
             {
                 TempData["Error"] = "Nama Area dan Luas Final (Ha) wajib diisi.";
                 return RedirectToAction(nameof(LahanSiapTanam));
+            }
+
+            if (fotoStl != null && fotoStl.Length > 0)
+            {
+                var upDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "stl");
+                Directory.CreateDirectory(upDir);
+                await using var fs = new FileStream(Path.Combine(upDir, $"{DateTime.Now:yyyyMMddHHmmss}_{Path.GetFileName(fotoStl.FileName)}"), FileMode.Create);
+                await fotoStl.CopyToAsync(fs);
+            }
+            if (shapefileStl != null && shapefileStl.Length > 0)
+            {
+                var shpDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "stl_shapefiles");
+                Directory.CreateDirectory(shpDir);
+                await using var fs = new FileStream(Path.Combine(shpDir, $"{DateTime.Now:yyyyMMddHHmmss}_{Path.GetFileName(shapefileStl.FileName)}"), FileMode.Create);
+                await shapefileStl.CopyToAsync(fs);
             }
 
             var tgl = tanggalBa ?? DateTime.Today;
@@ -777,9 +794,10 @@ namespace Nursari.Controllers
             }
 
             ViewBag.Pits = await LoadMasterAsync("SELECT pit_id, kode_pit, nama_pit FROM dbo.tbl_m_pit ORDER BY kode_pit");
-            ViewBag.LokasiList = await LoadMasterAsync("SELECT l.lokasi_id, ISNULL(p.kode_pit,'-'), ISNULL(l.area,'') + ' • ' + ISNULL(l.sub_area,'') + ' (STL ' + CAST(ISNULL(l.luas_stl_ha,0) AS NVARCHAR(20)) + ' Ha)' FROM dbo.tbl_m_lokasi_reklamasi l LEFT JOIN dbo.tbl_m_pit p ON l.pit_id = p.pit_id WHERE l.is_active = 1 ORDER BY p.kode_pit, l.area");
+            ViewBag.LokasiList = await LoadMasterAsync("SELECT l.lokasi_id, ISNULL(p.kode_pit,'-'), ISNULL(l.area,'') + ' • ' + ISNULL(l.sub_area,'') + ' (STL ' + CAST(ISNULL(l.luas_stl_ha,0) AS NVARCHAR(20)) + ' Ha)', ISNULL(NULLIF(l.blok,''), ISNULL(l.sub_area,'')) FROM dbo.tbl_m_lokasi_reklamasi l LEFT JOIN dbo.tbl_m_pit p ON l.pit_id = p.pit_id WHERE l.is_active = 1 ORDER BY p.kode_pit, l.area");
             ViewBag.PekerjaanList = await LoadMasterAsync("SELECT pekerjaan_id, kode_pekerjaan, nama_pekerjaan FROM dbo.tbl_m_jenis_pekerjaan WHERE is_active = 1 ORDER BY pekerjaan_id");
             ViewBag.SpesiesList = await LoadMasterAsync("SELECT spesies_id, kode_spesies, nama_spesies, ISNULL(kategori,'Pionir') FROM dbo.tbl_m_spesies WHERE is_active = 1 ORDER BY nama_spesies");
+            ViewBag.MaterialList = await LoadMasterAsync("SELECT material_id, kode_material, nama_material, ISNULL(satuan,'Kg') FROM dbo.tbl_m_material WHERE is_active = 1 ORDER BY nama_material");
             ViewBag.PelaksanaList = await LoadMasterAsync("SELECT pelaksana_id, kode_pelaksana, nama_pelaksana FROM dbo.tbl_m_pelaksana WHERE is_active = 1 ORDER BY nama_pelaksana");
             ViewBag.SelectedTahap = tahap;
             ViewBag.SelectedWeek = week;
@@ -913,7 +931,7 @@ namespace Nursari.Controllers
                            ISNULL(pic_lapangan_nama,''), ISNULL(catatan_approval,''),
                            ISNULL(foto_serah_terima,''), ISNULL(lampiran_surat_url,'')
                     FROM dbo.tbl_t_permintaan_bibit
-                    WHERE (@st = 'ALL' OR (@st = 'ALL_PENDING' AND ISNULL(status_approval,'PENDING_SPV') IN ('PENDING_SPV','MENUNGGU_PENYIAPAN','SIAP_DIAMBIL')) OR status_approval = @st)
+                    WHERE (@st = 'ALL' OR (@st = 'ALL_PENDING' AND ISNULL(status_approval,'PENDING_SPV') IN ('PENDING_SPV','VERIFIED_SPV','APPROVED_L1','MENUNGGU_PENYIAPAN','SIAP_DIAMBIL')) OR status_approval = @st)
                     ORDER BY tanggal_pengajuan DESC, req_id DESC;";
                 await using var cmd = new SqlCommand(sqlReq, conn);
                 cmd.Parameters.AddWithValue("@st", targetStatus);
@@ -951,7 +969,7 @@ namespace Nursari.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ProcessApproval(string modul, long id, string actionType, string? catatan)
+        public async Task<IActionResult> ProcessApproval(string modul, long id, string actionType, string? catatan, string? returnAction)
         {
             var actor = User.Identity?.Name ?? "WEB_APPROVER";
             await using var conn = new SqlConnection(_connStr);
@@ -960,7 +978,9 @@ namespace Nursari.Controllers
             string newStatus = actionType switch
             {
                 "VERIFY" => "VERIFIED_SPV",
-                "APPROVE" => modul == "PERMINTAAN_BIBIT" ? "SIAP_DIAMBIL" : "APPROVED",
+                "APPROVE_L1" => "APPROVED_L1",
+                "APPROVE" => modul == "PERMINTAAN_BIBIT" ? "MENUNGGU_PENYIAPAN" : "APPROVED",
+                "PREPARE" => "SIAP_DIAMBIL",
                 "COMPLETE" => "COMPLETED",
                 "REJECT" => "REJECTED",
                 _ => "APPROVED"
@@ -971,8 +991,9 @@ namespace Nursari.Controllers
                 "REVEGETASI" => @"
                     UPDATE dbo.tbl_t_revegetasi_harian
                     SET status_approval = @st,
-                        verified_by_nik = COALESCE(verified_by_nik, @actor),
-                        verified_at = COALESCE(verified_at, GETDATE()),
+                        verified_by_nik = CASE WHEN @st = 'VERIFIED_SPV' THEN @actor ELSE COALESCE(verified_by_nik, @actor) END,
+                        verified_at = CASE WHEN @st = 'VERIFIED_SPV' THEN GETDATE() ELSE COALESCE(verified_at, GETDATE()) END,
+                        approved_l1_by = CASE WHEN @st = 'APPROVED_L1' THEN @actor ELSE approved_l1_by END,
                         approved_l2_by = CASE WHEN @st IN ('APPROVED','REJECTED') THEN @actor ELSE approved_l2_by END,
                         approved_at = CASE WHEN @st IN ('APPROVED','REJECTED') THEN GETDATE() ELSE approved_at END,
                         catatan_revisi = CASE WHEN @cat IS NOT NULL AND @cat <> '' THEN @cat ELSE catatan_revisi END
@@ -980,8 +1001,10 @@ namespace Nursari.Controllers
                 "NURSERY" => @"
                     UPDATE dbo.tbl_t_nursery_harian
                     SET status_approval = @st,
-                        verified_by_nik = COALESCE(verified_by_nik, @actor),
-                        verified_at = COALESCE(verified_at, GETDATE()),
+                        verified_by_nik = CASE WHEN @st = 'VERIFIED_SPV' THEN @actor ELSE COALESCE(verified_by_nik, @actor) END,
+                        verified_at = CASE WHEN @st = 'VERIFIED_SPV' THEN GETDATE() ELSE COALESCE(verified_at, GETDATE()) END,
+                        approved_l1_by = CASE WHEN @st = 'APPROVED_L1' THEN @actor ELSE approved_l1_by END,
+                        approved_l1_at = CASE WHEN @st = 'APPROVED_L1' THEN GETDATE() ELSE approved_l1_at END,
                         approved_l2_by = CASE WHEN @st IN ('APPROVED','REJECTED') THEN @actor ELSE approved_l2_by END,
                         approved_l2_at = CASE WHEN @st IN ('APPROVED','REJECTED') THEN GETDATE() ELSE approved_l2_at END,
                         catatan_revisi = CASE WHEN @cat IS NOT NULL AND @cat <> '' THEN @cat ELSE catatan_revisi END
@@ -989,9 +1012,11 @@ namespace Nursari.Controllers
                 _ => @"
                     UPDATE dbo.tbl_t_permintaan_bibit
                     SET status_approval = @st,
-                        approved_by_nik = @actor,
-                        approved_nama = @actor,
-                        approved_at = GETDATE(),
+                        verified_by_nik = CASE WHEN @st IN ('VERIFIED_SPV','APPROVED_L1') THEN COALESCE(verified_by_nik, @actor) ELSE verified_by_nik END,
+                        approved_by_nik = CASE WHEN @st IN ('MENUNGGU_PENYIAPAN','SIAP_DIAMBIL','COMPLETED','REJECTED') THEN @actor ELSE approved_by_nik END,
+                        approved_nama = CASE WHEN @st IN ('MENUNGGU_PENYIAPAN','SIAP_DIAMBIL','COMPLETED','REJECTED') THEN @actor ELSE approved_nama END,
+                        approved_at = CASE WHEN @st IN ('MENUNGGU_PENYIAPAN','COMPLETED','REJECTED') THEN GETDATE() ELSE approved_at END,
+                        pic_lapangan_nama = CASE WHEN @st = 'SIAP_DIAMBIL' THEN @actor ELSE pic_lapangan_nama END,
                         catatan_approval = CASE WHEN @cat IS NOT NULL AND @cat <> '' THEN @cat ELSE catatan_approval END
                     WHERE req_id = @id;"
             };
@@ -1004,6 +1029,10 @@ namespace Nursari.Controllers
             await cmd.ExecuteNonQueryAsync();
 
             TempData["Success"] = $"Status {modul} #{id} diperbarui menjadi {newStatus} (tersinkron ke Mobile).";
+            if (!string.IsNullOrWhiteSpace(returnAction))
+            {
+                return RedirectToAction(returnAction);
+            }
             return RedirectToAction(nameof(ApprovalCenter));
         }
 
@@ -1209,17 +1238,24 @@ namespace Nursari.Controllers
             int lokasiId,
             int? pelaksanaId,
             string? perusahaan,
+            string? team,
             string? crew,
             string? crewNiks,
             int jumlahPekerja,
             decimal jamKerja,
+            string? jamStart,
+            string? jamFinish,
+            string? hasilKerja,
             int pekerjaanId,
+            List<string>? detailAktivitas,
             decimal luasDikerjakanHa,
             string tahapPemeliharaan,
             List<int>? spesiesIds,
             List<decimal>? jumlahBibits,
             int? spesiesId,
             decimal? jumlahBibit,
+            string? catatanTambahan,
+            IFormFile? fotoDokumentasi,
             string? spvNik,
             string? spvNama,
             string? submitMode)
@@ -1229,6 +1265,31 @@ namespace Nursari.Controllers
             var userName = User.Identity?.Name ?? "WEB_PENGAWAS";
             var isDraft = string.Equals(submitMode, "DRAFT", StringComparison.OrdinalIgnoreCase);
             var statusApproval = isDraft ? "DRAFT" : "PENDING_VERIFICATION";
+
+            // Compute jamKerja from Start-Finish if provided
+            if (jamKerja <= 0 && TimeSpan.TryParse(jamStart, out var ts1) && TimeSpan.TryParse(jamFinish, out var ts2) && ts2 > ts1)
+            {
+                jamKerja = (decimal)(ts2 - ts1).TotalHours;
+            }
+            if (jamKerja <= 0) jamKerja = 8.0m;
+
+            // Optional foto upload
+            if (fotoDokumentasi != null && fotoDokumentasi.Length > 0)
+            {
+                var upDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "revegetasi");
+                Directory.CreateDirectory(upDir);
+                var fName = $"{noDok}_{Path.GetFileName(fotoDokumentasi.FileName)}";
+                await using var fs = new FileStream(Path.Combine(upDir, fName), FileMode.Create);
+                await fotoDokumentasi.CopyToAsync(fs);
+            }
+
+            var crewSummary = string.IsNullOrWhiteSpace(team)
+                ? (string.IsNullOrWhiteSpace(crew) ? "Crew 1" : crew.Trim())
+                : $"{team} • {(string.IsNullOrWhiteSpace(crew) ? "Crew" : crew.Trim())}";
+            var aktivitasNote = detailAktivitas != null && detailAktivitas.Any(x => !string.IsNullOrWhiteSpace(x))
+                ? "Aktivitas: " + string.Join("; ", detailAktivitas.Where(x => !string.IsNullOrWhiteSpace(x)))
+                : "";
+            var fullNote = string.Join(" | ", new[] { aktivitasNote, string.IsNullOrWhiteSpace(hasilKerja) ? "" : "Hasil: " + hasilKerja, catatanTambahan ?? "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
             await using var conn = new SqlConnection(_connStr);
             await conn.OpenAsync();
@@ -1267,7 +1328,7 @@ namespace Nursari.Controllers
                     cmd.Parameters.AddWithValue("@lok", lokasiId);
                     cmd.Parameters.AddWithValue("@pel", resolvedPelaksanaId > 0 ? resolvedPelaksanaId : (object)DBNull.Value);
                     cmd.Parameters.AddWithValue("@perusahaan", string.IsNullOrWhiteSpace(perusahaan) ? DBNull.Value : perusahaan.Trim());
-                    cmd.Parameters.AddWithValue("@crew", string.IsNullOrWhiteSpace(crew) ? "Crew 1" : crew.Trim());
+                    cmd.Parameters.AddWithValue("@crew", crewSummary);
                     cmd.Parameters.AddWithValue("@crewNiks", string.IsNullOrWhiteSpace(crewNiks) ? DBNull.Value : crewNiks.Trim());
                     cmd.Parameters.AddWithValue("@pekerja", jumlahPekerja);
                     cmd.Parameters.AddWithValue("@jam", jamKerja);
@@ -1339,8 +1400,8 @@ namespace Nursari.Controllers
             var lokasiList = new List<MasterItemDto>();
             await using (var cmd = new SqlCommand(@"
                 SELECT l.lokasi_id, ISNULL(p.kode_pit,'-'),
-                       ISNULL(l.area,'') + ' | ' + ISNULL(l.sub_area,'') + ' | ' + ISNULL(l.blok,''),
-                       CAST(ISNULL(l.luas_stl_ha,0) AS NVARCHAR(20)) + ' Ha • ' + ISNULL(l.status_area,'PPKH')
+                       ISNULL(l.area,'') + '|' + ISNULL(l.sub_area,'') + '|' + ISNULL(l.blok,''),
+                       CAST(ISNULL(l.luas_stl_ha,0) AS NVARCHAR(30)) + '|' + ISNULL(l.status_area,'PPKH') + '|' + CAST(ISNULL(l.pit_id,0) AS NVARCHAR(20)) + '|' + ISNULL(CAST(l.lat AS NVARCHAR(30)),'') + '|' + ISNULL(CAST(l.lon AS NVARCHAR(30)),'')
                 FROM dbo.tbl_m_lokasi_reklamasi l
                 LEFT JOIN dbo.tbl_m_pit p ON l.pit_id = p.pit_id
                 WHERE l.is_active = 1
@@ -1354,7 +1415,7 @@ namespace Nursari.Controllers
             ViewBag.Pits = await LoadMasterAsync("SELECT pit_id, kode_pit, nama_pit FROM dbo.tbl_m_pit ORDER BY kode_pit");
             ViewBag.LokasiList = lokasiList;
             ViewBag.SpesiesList = await LoadMasterAsync("SELECT spesies_id, kode_spesies, nama_spesies, ISNULL(kategori,'Pionir') FROM dbo.tbl_m_spesies WHERE is_active = 1 ORDER BY kategori, nama_spesies");
-            ViewBag.MaterialList = await LoadMasterAsync("SELECT material_id, kode_material, nama_material, ISNULL(kelas,'Pupuk') + ' • ' + ISNULL(satuan,'Kg') + ' (Min ' + CAST(CAST(ISNULL(threshold_min,0) AS INT) AS NVARCHAR(20)) + ' / Alert ' + CAST(CAST(ISNULL(alert_threshold,0) AS INT) AS NVARCHAR(20)) + ')' FROM dbo.tbl_m_material WHERE is_active = 1 ORDER BY kelas, nama_material");
+            ViewBag.MaterialList = await LoadMasterAsync("SELECT material_id, kode_material, nama_material, ISNULL(kelas,'Pupuk') + '|' + ISNULL(satuan,'Kg') + '|' + CAST(CAST(ISNULL(threshold_min,0) AS DECIMAL(18,2)) AS NVARCHAR(30)) + '|' + CAST(CAST(ISNULL(alert_threshold,0) AS DECIMAL(18,2)) AS NVARCHAR(30)) FROM dbo.tbl_m_material WHERE is_active = 1 ORDER BY kelas, nama_material");
             ViewBag.PelaksanaList = await LoadMasterAsync("SELECT pelaksana_id, kode_pelaksana, nama_pelaksana FROM dbo.tbl_m_pelaksana WHERE is_active = 1 ORDER BY nama_pelaksana");
             ViewBag.ActiveTab = string.IsNullOrWhiteSpace(tab) ? "lokasi" : tab;
 
@@ -1363,7 +1424,7 @@ namespace Nursari.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SaveMasterLokasi(int pitId, string area, string? subArea, string? blok, decimal luasStlHa, string statusArea, decimal? lat, decimal? lon)
+        public async Task<IActionResult> SaveMasterLokasi(int id, int pitId, string area, string? subArea, string? blok, decimal luasStlHa, string statusArea, decimal? lat, decimal? lon)
         {
             if (string.IsNullOrWhiteSpace(area))
             {
@@ -1373,9 +1434,15 @@ namespace Nursari.Controllers
 
             await using var conn = new SqlConnection(_connStr);
             await conn.OpenAsync();
-            await using var cmd = new SqlCommand(@"
-                INSERT INTO dbo.tbl_m_lokasi_reklamasi (pit_id, area, sub_area, blok, luas_stl_ha, tahun_reklamasi, status_area, lat, lon, is_active, created_at)
-                VALUES (@pit, @area, @sub, @blok, @luas, @thn, @st, @lat, @lon, 1, GETDATE());", conn);
+            var sql = id > 0
+                ? @"UPDATE dbo.tbl_m_lokasi_reklamasi
+                    SET pit_id = @pit, area = @area, sub_area = @sub, blok = @blok, luas_stl_ha = @luas, status_area = @st, lat = @lat, lon = @lon
+                    WHERE lokasi_id = @id;"
+                : @"INSERT INTO dbo.tbl_m_lokasi_reklamasi (pit_id, area, sub_area, blok, luas_stl_ha, tahun_reklamasi, status_area, lat, lon, is_active, created_at)
+                    VALUES (@pit, @area, @sub, @blok, @luas, @thn, @st, @lat, @lon, 1, GETDATE());";
+
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@id", id);
             cmd.Parameters.AddWithValue("@pit", pitId);
             cmd.Parameters.AddWithValue("@area", area.Trim());
             cmd.Parameters.AddWithValue("@sub", string.IsNullOrWhiteSpace(subArea) ? DBNull.Value : subArea.Trim());
@@ -1387,13 +1454,13 @@ namespace Nursari.Controllers
             cmd.Parameters.AddWithValue("@lon", (object?)lon ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
 
-            TempData["Success"] = $"Lokasi '{area}' berhasil ditambahkan ke Master Data.";
+            TempData["Success"] = id > 0 ? $"Lokasi '{area}' berhasil diperbarui." : $"Lokasi '{area}' berhasil ditambahkan ke Master Data.";
             return RedirectToAction(nameof(MasterData), new { tab = "lokasi" });
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SaveMasterSpesies(string kodeSpesies, string namaSpesies, string kategori)
+        public async Task<IActionResult> SaveMasterSpesies(int id, string kodeSpesies, string namaSpesies, string kategori)
         {
             if (string.IsNullOrWhiteSpace(kodeSpesies) || string.IsNullOrWhiteSpace(namaSpesies))
             {
@@ -1403,21 +1470,24 @@ namespace Nursari.Controllers
 
             await using var conn = new SqlConnection(_connStr);
             await conn.OpenAsync();
-            await using var cmd = new SqlCommand(@"
-                INSERT INTO dbo.tbl_m_spesies (kode_spesies, nama_spesies, kategori, is_active)
-                VALUES (@kode, @nama, @kat, 1);", conn);
+            var sql = id > 0
+                ? @"UPDATE dbo.tbl_m_spesies SET kode_spesies = @kode, nama_spesies = @nama, kategori = @kat WHERE spesies_id = @id;"
+                : @"INSERT INTO dbo.tbl_m_spesies (kode_spesies, nama_spesies, kategori, is_active) VALUES (@kode, @nama, @kat, 1);";
+
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@id", id);
             cmd.Parameters.AddWithValue("@kode", kodeSpesies.Trim().ToUpper());
             cmd.Parameters.AddWithValue("@nama", namaSpesies.Trim());
             cmd.Parameters.AddWithValue("@kat", string.IsNullOrWhiteSpace(kategori) ? "Pionir" : kategori);
             await cmd.ExecuteNonQueryAsync();
 
-            TempData["Success"] = $"Bibit '{namaSpesies}' ({kategori}) berhasil ditambahkan.";
+            TempData["Success"] = id > 0 ? $"Bibit '{namaSpesies}' berhasil diperbarui." : $"Bibit '{namaSpesies}' ({kategori}) berhasil ditambahkan.";
             return RedirectToAction(nameof(MasterData), new { tab = "bibit" });
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SaveMasterMaterial(string kodeMaterial, string namaMaterial, string kelas, string satuan, decimal thresholdMin, decimal alertThreshold)
+        public async Task<IActionResult> SaveMasterMaterial(int id, string kodeMaterial, string namaMaterial, string kelas, string satuan, decimal thresholdMin, decimal alertThreshold)
         {
             if (string.IsNullOrWhiteSpace(kodeMaterial) || string.IsNullOrWhiteSpace(namaMaterial))
             {
@@ -1427,9 +1497,12 @@ namespace Nursari.Controllers
 
             await using var conn = new SqlConnection(_connStr);
             await conn.OpenAsync();
-            await using var cmd = new SqlCommand(@"
-                INSERT INTO dbo.tbl_m_material (kode_material, nama_material, kelas, satuan, threshold_min, alert_threshold, is_active)
-                VALUES (@kode, @nama, @kelas, @satuan, @min, @alert, 1);", conn);
+            var sql = id > 0
+                ? @"UPDATE dbo.tbl_m_material SET kode_material = @kode, nama_material = @nama, kelas = @kelas, satuan = @satuan, threshold_min = @min, alert_threshold = @alert WHERE material_id = @id;"
+                : @"INSERT INTO dbo.tbl_m_material (kode_material, nama_material, kelas, satuan, threshold_min, alert_threshold, is_active) VALUES (@kode, @nama, @kelas, @satuan, @min, @alert, 1);";
+
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@id", id);
             cmd.Parameters.AddWithValue("@kode", kodeMaterial.Trim().ToUpper());
             cmd.Parameters.AddWithValue("@nama", namaMaterial.Trim());
             cmd.Parameters.AddWithValue("@kelas", string.IsNullOrWhiteSpace(kelas) ? "Pupuk" : kelas);
@@ -1438,13 +1511,13 @@ namespace Nursari.Controllers
             cmd.Parameters.AddWithValue("@alert", alertThreshold);
             await cmd.ExecuteNonQueryAsync();
 
-            TempData["Success"] = $"Pupuk / Material '{namaMaterial}' berhasil ditambahkan.";
+            TempData["Success"] = id > 0 ? $"Pupuk / Material '{namaMaterial}' berhasil diperbarui." : $"Pupuk / Material '{namaMaterial}' berhasil ditambahkan.";
             return RedirectToAction(nameof(MasterData), new { tab = "material" });
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SaveMasterPelaksana(string kodePelaksana, string namaPelaksana)
+        public async Task<IActionResult> SaveMasterPelaksana(int id, string kodePelaksana, string namaPelaksana)
         {
             if (string.IsNullOrWhiteSpace(kodePelaksana) || string.IsNullOrWhiteSpace(namaPelaksana))
             {
@@ -1454,15 +1527,44 @@ namespace Nursari.Controllers
 
             await using var conn = new SqlConnection(_connStr);
             await conn.OpenAsync();
-            await using var cmd = new SqlCommand(@"
-                INSERT INTO dbo.tbl_m_pelaksana (kode_pelaksana, nama_pelaksana, is_active)
-                VALUES (@kode, @nama, 1);", conn);
+            var sql = id > 0
+                ? @"UPDATE dbo.tbl_m_pelaksana SET kode_pelaksana = @kode, nama_pelaksana = @nama WHERE pelaksana_id = @id;"
+                : @"INSERT INTO dbo.tbl_m_pelaksana (kode_pelaksana, nama_pelaksana, is_active) VALUES (@kode, @nama, 1);";
+
+            await using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@id", id);
             cmd.Parameters.AddWithValue("@kode", kodePelaksana.Trim().ToUpper());
             cmd.Parameters.AddWithValue("@nama", namaPelaksana.Trim());
             await cmd.ExecuteNonQueryAsync();
 
-            TempData["Success"] = $"Perusahaan / Mitra '{namaPelaksana}' berhasil ditambahkan.";
+            TempData["Success"] = id > 0 ? $"Perusahaan / Mitra '{namaPelaksana}' berhasil diperbarui." : $"Perusahaan / Mitra '{namaPelaksana}' berhasil ditambahkan.";
             return RedirectToAction(nameof(MasterData), new { tab = "mitra" });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeactivateMaster(string type, int id)
+        {
+            var (sql, tab) = type switch
+            {
+                "lokasi" => ("UPDATE dbo.tbl_m_lokasi_reklamasi SET is_active = 0 WHERE lokasi_id = @id;", "lokasi"),
+                "bibit" => ("UPDATE dbo.tbl_m_spesies SET is_active = 0 WHERE spesies_id = @id;", "bibit"),
+                "material" => ("UPDATE dbo.tbl_m_material SET is_active = 0 WHERE material_id = @id;", "material"),
+                "mitra" => ("UPDATE dbo.tbl_m_pelaksana SET is_active = 0 WHERE pelaksana_id = @id;", "mitra"),
+                _ => ("", "lokasi")
+            };
+
+            if (!string.IsNullOrEmpty(sql))
+            {
+                await using var conn = new SqlConnection(_connStr);
+                await conn.OpenAsync();
+                await using var cmd = new SqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@id", id);
+                await cmd.ExecuteNonQueryAsync();
+                TempData["Success"] = "Data master berhasil dinonaktifkan.";
+            }
+
+            return RedirectToAction(nameof(MasterData), new { tab });
         }
     }
 }

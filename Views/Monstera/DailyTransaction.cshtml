@@ -258,13 +258,20 @@
                     </div>
 
                     <div class="row g-3">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label>Tanggal Transaksi *</label>
                             <input type="date" name="tanggal" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label>Jenis Transaksi *</label>
-                            <select name="jenisTxId" required>
+                            <select id="tx-kategori-utama" onchange="updateDetailTransaksiOptions()">
+                                <option value="tanaman">Transaksi Tanaman</option>
+                                <option value="material">Transaksi Material</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label>Detail Transaksi *</label>
+                            <select id="tx-detail-select" name="jenisTxId" required>
                                 @foreach (var j in jenisList)
                                 {
                                     <option value="@j.Id">@j.Name</option>
@@ -293,17 +300,31 @@
                             <div id="tx-pic-dropdown" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;max-height:190px;overflow-y:auto;box-shadow:var(--shadow-md);"></div>
                         </div>
 
-                        <div class="col-md-8">
-                            <label>Nama Spesies Bibit *</label>
-                            <select name="spesiesId" required>
+                        <div class="col-md-4">
+                            <label>Jenis Tanaman / Material *</label>
+                            <select id="tx-jenis-item" onchange="filterTxSpesiesByJenis()">
+                                <option value="">Semua Jenis</option>
+                                <option value="Pionir">Bibit Pionir</option>
+                                <option value="Primer">Bibit Primer</option>
+                                <option value="Fruits">Bibit Fruits</option>
+                                <option value="Covercrop">Covercrop</option>
+                                <option value="Polybag">Polybag</option>
+                                <option value="Ajir">Ajir</option>
+                                <option value="Pupuk">Pupuk</option>
+                                <option value="Benih">Benih</option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label>Nama Spesies Bibit / Material *</label>
+                            <select id="tx-spesies-select" name="spesiesId" required>
                                 @foreach (var s in spesiesList)
                                 {
-                                    <option value="@s.Id">@s.Name (@s.Extra)</option>
+                                    <option value="@s.Id" data-kat="@s.Extra">@s.Name (@s.Extra)</option>
                                 }
                             </select>
                         </div>
-                        <div class="col-md-4">
-                            <label>Jumlah (Batang / Kg) *</label>
+                        <div class="col-md-3">
+                            <label>Jumlah (Btg / Kg) *</label>
                             <input type="number" name="jumlah" min="1" placeholder="Contoh: 250" required />
                         </div>
 
@@ -362,9 +383,43 @@
     <script>
         function openDailyTxModal() {
             document.getElementById('modal-add-tx').style.display = 'flex';
+            updateDetailTransaksiOptions();
         }
         function closeDailyTxModal() {
             document.getElementById('modal-add-tx').style.display = 'none';
+        }
+
+        function updateDetailTransaksiOptions() {
+            const kat = document.getElementById('tx-kategori-utama').value;
+            const sel = document.getElementById('tx-detail-select');
+            const jenisSel = document.getElementById('tx-jenis-item');
+            if (kat === 'material') {
+                jenisSel.value = 'Pupuk';
+            } else {
+                jenisSel.value = '';
+            }
+            Array.from(sel.options).forEach(opt => {
+                const txt = opt.text.toLowerCase();
+                if (kat === 'material') {
+                    opt.style.display = (txt.includes('material') || txt.includes('pupuk') || txt.includes('polybag') || txt.includes('ajir') || txt.includes('benih') || txt.includes('covercrop')) ? '' : '';
+                } else {
+                    opt.style.display = '';
+                }
+            });
+            filterTxSpesiesByJenis();
+        }
+
+        function filterTxSpesiesByJenis() {
+            const jenis = (document.getElementById('tx-jenis-item').value || '').toLowerCase();
+            const sel = document.getElementById('tx-spesies-select');
+            let first = null;
+            Array.from(sel.options).forEach(opt => {
+                const kat = (opt.dataset.kat || '').toLowerCase();
+                const ok = !jenis || kat.includes(jenis) || opt.text.toLowerCase().includes(jenis);
+                opt.style.display = ok ? '' : 'none';
+                if (ok && !first) first = opt.value;
+            });
+            if (first) sel.value = first;
         }
 
         let companyTimer = null;
