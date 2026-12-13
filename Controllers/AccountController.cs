@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Nursari.Models;
 
@@ -27,6 +28,7 @@ namespace Nursari.Controllers
         }
 
         [HttpPost]
+        [EnableRateLimiting("LoginLimiter")]
         public async Task<IActionResult> Login(string email, string password, bool rememberMe)
         {
             if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))

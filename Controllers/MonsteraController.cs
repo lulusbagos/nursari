@@ -16,6 +16,20 @@ namespace Nursari.Controllers
             _connStr = configuration.GetConnectionString("DefaultConnection") ?? string.Empty;
         }
 
+        private static async Task<string?> SaveSafeUploadAsync(IFormFile? file, string subFolder, string[] allowedExts, long maxBytes = 15 * 1024 * 1024)
+        {
+            if (file == null || file.Length <= 0 || file.Length > maxBytes) return null;
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (string.IsNullOrEmpty(ext) || !allowedExts.Contains(ext)) return null;
+
+            var dir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", subFolder);
+            Directory.CreateDirectory(dir);
+            var safeName = $"{DateTime.Now:yyyyMMddHHmmss}_{Guid.NewGuid():N}{ext}";
+            await using var fs = new FileStream(Path.Combine(dir, safeName), FileMode.Create);
+            await file.CopyToAsync(fs);
+            return $"/uploads/{subFolder}/{safeName}";
+        }
+
         private async Task<List<MasterItemDto>> LoadMasterAsync(string sql)
         {
             var list = new List<MasterItemDto>();
@@ -596,20 +610,8 @@ namespace Nursari.Controllers
                 return RedirectToAction(nameof(LahanSiapTanam));
             }
 
-            if (fotoStl != null && fotoStl.Length > 0)
-            {
-                var upDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "stl");
-                Directory.CreateDirectory(upDir);
-                await using var fs = new FileStream(Path.Combine(upDir, $"{DateTime.Now:yyyyMMddHHmmss}_{Path.GetFileName(fotoStl.FileName)}"), FileMode.Create);
-                await fotoStl.CopyToAsync(fs);
-            }
-            if (shapefileStl != null && shapefileStl.Length > 0)
-            {
-                var shpDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "stl_shapefiles");
-                Directory.CreateDirectory(shpDir);
-                await using var fs = new FileStream(Path.Combine(shpDir, $"{DateTime.Now:yyyyMMddHHmmss}_{Path.GetFileName(shapefileStl.FileName)}"), FileMode.Create);
-                await shapefileStl.CopyToAsync(fs);
-            }
+            await SaveSafeUploadAsync(fotoStl, "stl", new[] { ".jpg", ".jpeg", ".png", ".webp", ".pdf" });
+            await SaveSafeUploadAsync(shapefileStl, "stl_shapefiles", new[] { ".zip", ".shp", ".geojson", ".json" });
 
             var tgl = tanggalBa ?? DateTime.Today;
             var bulanTxt = string.IsNullOrWhiteSpace(finishedMonth) ? tgl.ToString("MMM") : finishedMonth.Trim();
@@ -1273,15 +1275,8 @@ namespace Nursari.Controllers
             }
             if (jamKerja <= 0) jamKerja = 8.0m;
 
-            // Optional foto upload
-            if (fotoDokumentasi != null && fotoDokumentasi.Length > 0)
-            {
-                var upDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "revegetasi");
-                Directory.CreateDirectory(upDir);
-                var fName = $"{noDok}_{Path.GetFileName(fotoDokumentasi.FileName)}";
-                await using var fs = new FileStream(Path.Combine(upDir, fName), FileMode.Create);
-                await fotoDokumentasi.CopyToAsync(fs);
-            }
+            // Optional foto upload (validated extension & size)
+            await SaveSafeUploadAsync(fotoDokumentasi, "revegetasi", new[] { ".jpg", ".jpeg", ".png", ".webp", ".pdf" });
 
             var crewSummary = string.IsNullOrWhiteSpace(team)
                 ? (string.IsNullOrWhiteSpace(crew) ? "Crew 1" : crew.Trim())
